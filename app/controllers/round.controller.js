@@ -14,7 +14,8 @@ const RoundDTO = require("../dto/round.dto");
 const Tournaments = require('../models/tournament.model');
 const Categories = require('../models/category.basic.model');
 
-const pairsCalc = require('robin-js'); // CJS
+// Tabelas de Berger da FIDE (C.05). A robin-js não as seguia.
+const { bergerRounds } = require('../helpers/berger.helper');
 
 module.exports.setEvents = (ipcMain) => {
   database.sync();
@@ -876,7 +877,7 @@ async function generateSchuringTournament(tournament){
   }
 
   let players = [...players_request.players];
-  let robinjs_rounds = await pairsCalc(players);
+  let robinjs_rounds = bergerRounds(players);
 
   // No Schüring todas as rodadas são geradas de uma vez: se uma falhar,
   // as anteriores também são desfeitas.

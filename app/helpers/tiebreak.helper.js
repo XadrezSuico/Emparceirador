@@ -54,6 +54,53 @@ module.exports.tiebreaks = () => {
       is_swiss: true,
       is_schuring: true,
     },
+    // Critérios da FIDE (Tie-Break Regulations, C.07).
+    {
+      id: "XZT_008",
+      name: "Número de vitórias",
+      description: "Quantidade de rodadas em que o enxadrista obteve os pontos de uma vitória, jogando ou não " +
+                   "(vitórias por W.O. e bye de ponto inteiro contam). Critério da FIDE (WIN).",
+      is_swiss: true,
+      is_schuring: true,
+    },
+    {
+      id: "XZT_009",
+      name: "Número de partidas vencidas",
+      description: "Quantidade de partidas vencidas no tabuleiro; vitórias por W.O. e byes não contam. Critério da FIDE (WON).",
+      is_swiss: true,
+      is_schuring: true,
+    },
+    {
+      id: "XZT_010",
+      name: "Número de partidas jogadas de Negras",
+      description: "Quantidade de partidas jogadas de Negras no tabuleiro (W.O. não conta). Quem jogou mais vezes de Negras fica na frente. Critério da FIDE (BPG).",
+      is_swiss: true,
+      is_schuring: true,
+    },
+    {
+      id: "XZT_011",
+      name: "Número de vitórias de Negras",
+      description: "Quantidade de partidas vencidas de Negras no tabuleiro (W.O. não conta). Critério da FIDE (BWG).",
+      is_swiss: true,
+      is_schuring: true,
+    },
+    {
+      id: "XZT_012",
+      name: "Pontuação progressiva",
+      description: "Soma das pontuações acumuladas ao fim de cada rodada: favorece quem pontuou mais cedo. " +
+                   "Ex.: vitória, vitória, derrota = 1 + 2 + 2 = 5; derrota, vitória, vitória = 0 + 1 + 2 = 3. Critério da FIDE (PS).",
+      is_swiss: true,
+      is_schuring: false,
+    },
+    {
+      id: "XZT_013",
+      name: "Média de rating dos adversários",
+      description: "Média do rating dos adversários enfrentados no tabuleiro, arredondada para o inteiro mais próximo. " +
+                   "Usa o rating FIDE; se o adversário não tiver, o Nacional, depois o XadrezSuíço e por último o Interno. " +
+                   "Adversários sem nenhum rating, W.O. e byes não entram na média. Critério da FIDE (ARO).",
+      is_swiss: true,
+      is_schuring: false,
+    },
   ]
 }
 

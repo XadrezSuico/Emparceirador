@@ -210,6 +210,52 @@ function arranz(context, uuid) {
   return points;
 }
 
+// --- Critérios de contagem (FIDE C.07, seção "Number of ...") ---
+
+// Vitórias: rodadas em que obteve os pontos de uma vitória, jogando ou não
+// (vitória por W.O. e bye de ponto inteiro contam).
+function wins(context, uuid) {
+  return context.rounds(uuid).filter((r) => r.points >= WIN_POINTS).length;
+}
+
+// Partidas vencidas no tabuleiro (sem W.O. nem bye).
+function gamesWon(context, uuid) {
+  return context.rounds(uuid).filter((r) => r.type === TYPE.PLAYED && r.points >= WIN_POINTS).length;
+}
+
+// Partidas jogadas de Negras no tabuleiro.
+function blackGames(context, uuid) {
+  return context.rounds(uuid).filter((r) => r.type === TYPE.PLAYED && r.color === 'b').length;
+}
+
+// Partidas vencidas de Negras no tabuleiro.
+function blackWins(context, uuid) {
+  return context.rounds(uuid).filter((r) => r.type === TYPE.PLAYED && r.color === 'b' && r.points >= WIN_POINTS).length;
+}
+
+// Pontuação progressiva: soma das pontuações acumuladas ao fim de cada rodada.
+function progressive(context, uuid) {
+  let accumulated = 0;
+  let sum = 0;
+  for (const r of context.rounds(uuid)) {
+    accumulated += r.points;
+    sum += accumulated;
+  }
+  return sum;
+}
+
+// Média de rating dos adversários (ARO): só partidas jogadas no tabuleiro e
+// adversários com rating; arredondada para o inteiro mais próximo.
+// ratings: Map uuid -> rating (ou ausente/0 para sem rating).
+function averageRatingOfOpponents(context, uuid, ratings) {
+  const values = context.rounds(uuid)
+    .filter((r) => r.type === TYPE.PLAYED)
+    .map((r) => Number(ratings.get(r.opponent_uuid)) || 0)
+    .filter((rating) => rating > 0);
+  if (values.length === 0) return 0;
+  return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
+}
+
 // Evita resíduos de ponto flutuante (ex.: 0.1 + 0.2) nos valores exibidos.
 function round(value) {
   return Math.round(value * 1000) / 1000;
@@ -219,4 +265,5 @@ module.exports = {
   TYPE, WIN_POINTS, DRAW_POINTS,
   classify, buildHistory, createContext, applyCuts,
   buchholz, sonnebornBerger, directEncounter, arranz, round,
+  wins, gamesWon, blackGames, blackWins, progressive, averageRatingOfOpponents,
 };

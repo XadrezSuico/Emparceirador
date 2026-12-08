@@ -194,3 +194,50 @@ test('ausente na rodada é gravado como ABSENT e não conta como bye recebido', 
   assert.equal(absent_pairing.player_a_uuid, absent.uuid);
   assert.equal(absent_pairing.player_a_result, 0);
 });
+
+test('critérios de contagem da FIDE: vitórias, partidas vencidas, Negras e progressiva', () => {
+  // A: R1 vence B de Brancas; R2 vence C por W.O.; R3 bye de 1 ponto.
+  // B: R1 perde de Negras; R2 vence D de Negras; R3 empata com C de Negras.
+  const ctx = tb.createContext([
+    game(1, 'A', 'B', 1, 0), game(1, 'C', 'D', 0, 1),
+    forfeit(2, 'A', 'C'), game(2, 'D', 'B', 0, 1),
+    bye(3, 'A', 1, 'PAB'), game(3, 'C', 'B', 0.5, 0.5),
+  ], ['A', 'B', 'C', 'D'], 3);
+
+  assert.equal(tb.wins(ctx, 'A'), 3, 'W.O. e bye de 1 ponto contam como vitória');
+  assert.equal(tb.gamesWon(ctx, 'A'), 1, 'só a partida no tabuleiro');
+  assert.equal(tb.blackGames(ctx, 'B'), 3);
+  assert.equal(tb.blackWins(ctx, 'B'), 1);
+  assert.equal(tb.blackGames(ctx, 'C'), 0, 'W.O. não conta como partida de Negras');
+  // A: 1, 2, 3 -> 6. B: 0, 1, 1,5 -> 2,5.
+  assert.equal(tb.progressive(ctx, 'A'), 6);
+  assert.equal(tb.progressive(ctx, 'B'), 2.5);
+});
+
+test('média de rating dos adversários: só partidas jogadas e adversários com rating', () => {
+  const ctx = tb.createContext([
+    game(1, 'A', 'B', 1, 0), forfeit(2, 'A', 'C'), game(3, 'D', 'A', 0.5, 0.5), game(4, 'A', 'E', 0, 1),
+  ], ['A', 'B', 'C', 'D', 'E'], 4);
+  const ratings = new Map([['B', 1800], ['C', 2400], ['D', 1901], ['E', 0]]);
+  // B (1800) e D (1901); C só por W.O.; E sem rating. (1800 + 1901) / 2 = 1850,5 -> 1851.
+  assert.equal(tb.averageRatingOfOpponents(ctx, 'A', ratings), 1851);
+  assert.equal(tb.averageRatingOfOpponents(ctx, 'C', ratings), 0, 'sem partidas jogadas');
+});
+
+test('média de rating dos adversários usa os ratings cadastrados (FIDE, senão Nacional)', async () => {
+  const T = await createTournament(c, event.uuid, { rounds_number: 1, tiebreaks: ['XZT_013', 'XZT_008'] });
+  const category_uuid = await defaultCategory(c, T);
+  await c.players.create(null, T, { name: 'Com FIDE', category_uuid, fide_rating: 2000, nat_rating: 1500 });
+  await c.players.create(null, T, { name: 'Só Nacional', category_uuid, nat_rating: 1700 });
+
+  const g = await c.rounds.generateRound(null, T);
+  assert.equal(g.ok, 1, g.message);
+  await drawAll(g.data.uuid);
+  assert.equal((await c.rounds.updateStandings(null, g.data.uuid)).ok, 1);
+
+  const st = (await c.standings.listFromRound(null, T, g.data.uuid)).standings;
+  const by_name = Object.fromEntries(st.map((s) => [s.player.name, s.tiebreaks[0].value_order]));
+  assert.equal(by_name['Com FIDE'], 1700, 'adversário só tem rating Nacional');
+  assert.equal(by_name['Só Nacional'], 2000, 'adversário tem FIDE, que tem prioridade');
+  assert.ok(st.every((s) => s.tiebreaks[1].value_order === 0), 'empate não é vitória');
+});

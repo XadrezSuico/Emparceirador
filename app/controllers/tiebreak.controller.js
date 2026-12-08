@@ -64,7 +64,19 @@ async function createContext(tournament, round, standings) {
   let swiss = tournament.tournament_type !== "SCHURING";
   let context = unplayedRounds.createContext(pairings_request.pairings, player_uuids, round.number, { swiss: swiss });
   context.standings = standings;
+  // Rating para a média dos adversários: FIDE, Nacional, XadrezSuíço, Interno.
+  context.ratings = new Map(standings.map((standing) => [standing.player.uuid, playerRating(standing.player)]));
   return context;
+}
+
+function playerRating(player) {
+  for (let rating of [player.fide_rating, player.nat_rating, player.xz_rating, player.int_rating]) {
+    let value = Number(rating);
+    if (Number.isFinite(value) && value > 0) {
+      return value;
+    }
+  }
+  return 0;
 }
 
 async function generateTiebreaks(standing, context = null){
@@ -109,6 +121,24 @@ async function generateTiebreaks(standing, context = null){
       case "XZT_007":
         // Sistema Arranz
         value = unplayedRounds.arranz(context, uuid);
+        break;
+      case "XZT_008":
+        value = unplayedRounds.wins(context, uuid);
+        break;
+      case "XZT_009":
+        value = unplayedRounds.gamesWon(context, uuid);
+        break;
+      case "XZT_010":
+        value = unplayedRounds.blackGames(context, uuid);
+        break;
+      case "XZT_011":
+        value = unplayedRounds.blackWins(context, uuid);
+        break;
+      case "XZT_012":
+        value = unplayedRounds.progressive(context, uuid);
+        break;
+      case "XZT_013":
+        value = unplayedRounds.averageRatingOfOpponents(context, uuid, context.ratings);
         break;
     }
 

@@ -89,6 +89,9 @@ export class PlayersTournamentComponent implements OnInit {
     }
   }
   async categories_list(){
+    // Torneios antigos podem não ter categoria: cria "Absoluto" para que seja
+    // possível cadastrar jogadores (a categoria é obrigatória).
+    await this.electronService.ipcRenderer.invoke("controller.categories.ensureDefault", this.tournament_uuid);
     let  retorno = await this.electronService.ipcRenderer.invoke("controller.categories.listFromTournament", this.tournament_uuid);
     if(retorno.ok){
       this.categories = retorno.categories;
@@ -121,7 +124,8 @@ export class PlayersTournamentComponent implements OnInit {
         uuid: '',
         name:''
       },
-      category_uuid: ''
+      // Com uma única categoria (ex.: "Absoluto"), ela já vem selecionada.
+      category_uuid: (this.categories.length === 1) ? this.categories[0].uuid : ''
     };
 
     this.open(content);

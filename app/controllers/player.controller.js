@@ -51,11 +51,24 @@ module.exports.remove = remove;
 module.exports.reorderPlayers = reorderPlayers;
 module.exports.generateTemporaryTournamentInfos = generateTemporaryTournamentInfos;
 
-// O formulário envia '' quando nenhuma categoria é selecionada (ou quando o torneio
-// ainda não tem categorias). '' não é um UUID válido e viola a chave estrangeira
-// categoryUuid -> categories.uuid, então o jogador não era salvo.
+// '' (nenhuma categoria escolhida) não é um UUID válido e viola a chave estrangeira
+// categoryUuid -> categories.uuid. Usado na importação, que aceita arquivos antigos
+// com jogadores sem categoria.
 function normalizeCategoryUuid(category_uuid) {
   return (category_uuid) ? category_uuid : null;
+}
+
+// A categoria é obrigatória no cadastro e na edição e precisa ser do mesmo torneio.
+// Devolve a mensagem de erro, ou null se estiver tudo certo.
+async function validateCategory(tournament_uuid, category_uuid) {
+  if (!category_uuid) {
+    return "Selecione a categoria do jogador.";
+  }
+  let category = await Categories.findOne({ where: { uuid: category_uuid, tournamentUuid: tournament_uuid } });
+  if (!category) {
+    return "A categoria selecionada não existe neste torneio.";
+  }
+  return null;
 }
 
 function errorMessage(prefix, error) {
@@ -109,6 +122,11 @@ async function create(event, tournament_uuid, player){
       let same_name_player = await findPlayerWithSameName(tournament_uuid, player.name);
       if (same_name_player) {
         return { ok: 0, error: 1, message: duplicatedNameMessage(same_name_player) };
+      }
+
+      let category_error = await validateCategory(tournament_uuid, player.category_uuid);
+      if (category_error) {
+        return { ok: 0, error: 1, message: category_error };
       }
 
       let rounds_out = [];
@@ -455,6 +473,10 @@ async function update(e,player){
       let current_player = await Players.findByPk(player.uuid);
       if (!current_player) {
         return { ok: 0, error: 1, message: "Jogador não encontrado." };
+      }
+      let category_error = await validateCategory(current_player.tournamentUuid, player.category_uuid);
+      if (category_error) {
+        return { ok: 0, error: 1, message: category_error };
       }
       // Só valida quando o nome muda: torneios antigos podem já ter nomes
       // repetidos, e editar outros dados desses jogadores precisa continuar possível.

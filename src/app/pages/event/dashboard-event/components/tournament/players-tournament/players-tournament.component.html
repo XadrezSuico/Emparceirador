@@ -16,13 +16,14 @@
           mask="00/00/0000" [dropSpecialCharacters]="false" />
       </div>
         <div class="form-group">
-          <label for="category">Categoria:</label>
-          <select name="category" id="category" class="form-select" [(ngModel)]="player.category_uuid">
-            <option value="">-- Sem categoria --</option>
+          <label for="category">Categoria: <span class="text-danger">*</span></label>
+          <select name="category" id="category" class="form-select" [(ngModel)]="player.category_uuid" required
+            [class.is-invalid]="!player.category_uuid">
+            <option value="" disabled>-- Selecione a categoria --</option>
             <option value="{{cat.uuid}}" *ngFor="let cat of categories">{{cat.name}} ({{cat.abbr}})</option>
           </select>
-          <small class="form-text text-muted" *ngIf="categories.length === 0">
-            Nenhuma categoria cadastrada neste torneio. O jogador será salvo sem categoria.
+          <small class="form-text text-muted">
+            Obrigatória. Para criar outras categorias, use a aba Categorias.
           </small>
         </div>
       <hr/>

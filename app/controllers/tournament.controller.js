@@ -7,6 +7,7 @@ const { ipcMain } = require('electron');
 const { uuid } = require('uuidv4');
 
 const PairingsController = require('./pairing.controller');
+const CategoriesController = require('./category.controller');
 
 const dateHelper = require("../helpers/date.helper");
 
@@ -56,6 +57,9 @@ async function create(event, event_uuid, tournament, is_import = false){
         tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
       })
       // console.log(resultadoCreate);
+
+      // A categoria é obrigatória para o jogador: todo torneio nasce com "Absoluto".
+      await CategoriesController.ensureDefaultCategory(null, resultadoCreate.uuid);
 
       need_export(resultadoCreate.uuid);
 

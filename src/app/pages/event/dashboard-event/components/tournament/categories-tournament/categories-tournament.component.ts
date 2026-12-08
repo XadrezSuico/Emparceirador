@@ -3,6 +3,8 @@ import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { ElectronService } from '../../../../../../core/services';
 import { Category } from '../../../../../../_interfaces/category';
 
+import Swal from 'sweetalert2';
+
 @Component({
   selector: 'app-categories-tournament',
   templateUrl: './categories-tournament.component.html',
@@ -73,18 +75,32 @@ export class CategoriesTournamentComponent implements OnInit {
     }else{
       retorno = await this.electronService.ipcRenderer.invoke("controller.categories.create", this.tournament_uuid, this.category);
     }
-    if(retorno.ok){
+    if(retorno && retorno.ok === 1){
       this.list();
       this.modalService.dismissAll();
+    }else{
+      this.showError(retorno, 'Não foi possível salvar a categoria.');
     }
   }
 
 
   async remove(uuid){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.categories.remove", uuid);
-    if(retorno.ok){
+    if(retorno && retorno.ok === 1){
       this.list();
+    }else{
+      // Ex.: categoria com jogadores não pode ser apagada.
+      this.showError(retorno, 'Não foi possível apagar a categoria.');
     }
+  }
+
+  showError(retorno, default_message: string){
+    Swal.fire({
+      title: 'Erro!',
+      text: (retorno && retorno.message) ? retorno.message : default_message,
+      icon: 'error',
+      confirmButtonText: 'Fechar'
+    });
   }
 
 }

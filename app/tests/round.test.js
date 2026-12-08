@@ -1,6 +1,6 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { bootstrap, handlers, model, createEvent, createTournament } = require('./helpers/setup');
+const { bootstrap, handlers, model, createEvent, createTournament, defaultCategory } = require('./helpers/setup');
 
 let c;
 let event;
@@ -11,8 +11,9 @@ before(async () => {
 });
 
 async function createPlayers(tournament_uuid, n) {
+  const category_uuid = await defaultCategory(c, tournament_uuid);
   for (let i = 0; i < n; i++) {
-    const r = await c.players.create(null, tournament_uuid, { name: 'Jogador ' + i, category_uuid: '' });
+    const r = await c.players.create(null, tournament_uuid, { name: 'Jogador ' + i, category_uuid });
     assert.equal(r.ok, 1, r.message);
   }
 }

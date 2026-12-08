@@ -20,14 +20,22 @@
 </div>
 <hr/>
 
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setEmptyResult()" *ngIf="pointsButtonsEnabled()">Vazio</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(1,0)" *ngIf="pointsButtonsEnabled()">1 | 0</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0,1)" *ngIf="pointsButtonsEnabled()">0 | 1</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0.5,0.5)" *ngIf="pointsButtonsEnabled()">1/2 | 1/2</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0,0)" *ngIf="pointsButtonsEnabled()">0 | 0</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(1,0)" *ngIf="pointsButtonsEnabled()">+ | -</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,1)" *ngIf="pointsButtonsEnabled()">- | +</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,0)" *ngIf="pointsButtonsEnabled()">- | -</button>
+<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setEmptyResult()" *ngIf="pointsButtonsEnabled()"
+  ngbTooltip="Apaga o resultado da mesa selecionada (partida ainda não terminada). Atalho: 0" placement="bottom" container="body">Vazio</button>
+<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(1,0)" *ngIf="pointsButtonsEnabled()"
+  ngbTooltip="Vitória das Brancas. Atalho: 1" placement="bottom" container="body">1 | 0</button>
+<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0,1)" *ngIf="pointsButtonsEnabled()"
+  ngbTooltip="Vitória das Negras. Atalho: 3" placement="bottom" container="body">0 | 1</button>
+<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0.5,0.5)" *ngIf="pointsButtonsEnabled()"
+  ngbTooltip="Empate: meio ponto para cada jogador. Atalho: 2" placement="bottom" container="body">1/2 | 1/2</button>
+<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0,0)" *ngIf="pointsButtonsEnabled()"
+  ngbTooltip="Partida jogada em que nenhum dos dois pontua (ex.: ambos punidos pelo árbitro). Atalho: 7" placement="bottom" container="body">0 | 0</button>
+<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(1,0)" *ngIf="pointsButtonsEnabled()"
+  ngbTooltip="W.O. das Negras: o jogador de Negras não compareceu. Brancas recebem 1 ponto e Negras 0. Partidas por W.O. não entram no cálculo de Buchholz e Sonneborn-Berger. Atalho: 4" placement="bottom" container="body">+ | -</button>
+<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,1)" *ngIf="pointsButtonsEnabled()"
+  ngbTooltip="W.O. das Brancas: o jogador de Brancas não compareceu. Negras recebem 1 ponto e Brancas 0. Partidas por W.O. não entram no cálculo de Buchholz e Sonneborn-Berger. Atalho: 5" placement="bottom" container="body">- | +</button>
+<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,0)" *ngIf="pointsButtonsEnabled()"
+  ngbTooltip="W.O. duplo: nenhum dos dois jogadores compareceu. Ambos ficam com 0 ponto. Atalho: 6" placement="bottom" container="body">- | -</button>
 
 <table class="table table-striped text-center">
   <thead>

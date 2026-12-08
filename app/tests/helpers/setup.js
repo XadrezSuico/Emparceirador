@@ -80,4 +80,11 @@ async function createTournament(controllers, event_uuid, overrides = {}) {
   return result.data.uuid;
 }
 
-module.exports = { database, handlers, bootstrap, model, createEvent, createTournament };
+// UUID da primeira categoria do torneio (todo torneio novo nasce com "Absoluto").
+async function defaultCategory(controllers, tournament_uuid) {
+  const list = await controllers.categories.listFromTournament(null, tournament_uuid);
+  if (!list || list.ok !== 1 || list.categories.length === 0) throw new Error('torneio sem categoria');
+  return list.categories[0].uuid;
+}
+
+module.exports = { database, handlers, bootstrap, model, createEvent, createTournament, defaultCategory };

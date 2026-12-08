@@ -1,5 +1,6 @@
 const database = require('../db/db');
 const Categories = require('../models/category.model');
+const Players = require('../models/player.model');
 const { ipcMain } = require('electron');
 
 const { uuid } = require('uuidv4');
@@ -15,6 +16,7 @@ module.exports.setEvents = (ipcMain) => {
   ipcMain.handle('controller.categories.get', get)
   ipcMain.handle('controller.categories.update', update)
   ipcMain.handle('controller.categories.remove', remove)
+  ipcMain.handle('controller.categories.ensureDefault', ensureDefaultCategory)
 
   ipcMain.addListener("controller.categories.need_export", need_export);
 }
@@ -26,6 +28,29 @@ module.exports.listFromTournament = listFromTournament;
 module.exports.get = get;
 module.exports.update = update;
 module.exports.remove = remove;
+module.exports.ensureDefaultCategory = ensureDefaultCategory;
+
+const DEFAULT_CATEGORY = { name: "Absoluto", abbr: "ABS" };
+
+// Todo torneio precisa de ao menos uma categoria (ela é obrigatória para o
+// jogador). Cria a categoria "Absoluto" quando o torneio ainda não tem nenhuma,
+// inclusive em torneios antigos.
+async function ensureDefaultCategory(e, tournament_uuid) {
+  try {
+    let count = await Categories.count({ where: { tournamentUuid: tournament_uuid } });
+    if (count === 0) {
+      let created = await create(null, tournament_uuid, DEFAULT_CATEGORY);
+      if (!created || created.ok !== 1) {
+        return { ok: 0, error: 1, message: "Não foi possível criar a categoria padrão \"Absoluto\"." };
+      }
+      return { ok: 1, error: 0, created: true };
+    }
+    return { ok: 1, error: 0, created: false };
+  } catch (error) {
+    console.log(error);
+    return { ok: 0, error: 1, message: "Não foi possível verificar as categorias do torneio." };
+  }
+}
 
 async function need_export(category_uuid){
   let category_request = await get(null,category_uuid);
@@ -35,6 +60,9 @@ async function need_export(category_uuid){
 }
 
 async function create(event, tournament_uuid, category, is_import = false){
+  if (!category || !category.name || !String(category.name).trim()) {
+    return { ok: 0, error: 1, message: "Informe o nome da categoria." };
+  }
   try {
       let resultadoCreate = await Categories.create({
         name: category.name,
@@ -139,6 +167,9 @@ async function get(e,uuid) {
 }
 
 async function update(e,category){
+  if (!category || !category.name || !String(category.name).trim()) {
+    return { ok: 0, error: 1, message: "Informe o nome da categoria." };
+  }
   try {
       let resultado = await Categories.update({
         name: category.name,
@@ -161,7 +192,21 @@ async function remove(e, uuid, is_delete_event = false) {
     let category = await Categories.findByPk(uuid);
 
     if(category){
-      Categories.destroy({
+      // A categoria é obrigatória para o jogador: apagar uma categoria em uso
+      // deixaria jogadores sem categoria (o banco zera a referência).
+      if (!is_delete_event) {
+        let players_count = await Players.count({ where: { categoryUuid: uuid } });
+        if (players_count > 0) {
+          return {
+            ok: 0,
+            error: 1,
+            message: "Não é possível apagar a categoria \"".concat(category.name).concat("\": ")
+              .concat(String(players_count)).concat((players_count === 1) ? " jogador está" : " jogadores estão")
+              .concat(" nela. Mude a categoria desses jogadores antes de apagá-la.")
+          };
+        }
+      }
+      await Categories.destroy({
         where: {
           uuid: uuid
         }

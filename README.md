@@ -25,7 +25,7 @@ Para facilitar o início do projeto, foi utilizado um _boilerplate_ para início
 
 ### Como rodar a partir do código
 
-**Requisitos:** [Node.js](https://nodejs.org) 18 (é a versão usada no CI; o arquivo `.nvmrc` indica a versão para quem usa o `nvm`) e o Git.
+**Requisitos:** [Node.js](https://nodejs.org) 22 (no mínimo 22.12, exigido pelo Electron 45; é a versão usada no CI e a indicada no arquivo `.nvmrc` para quem usa o `nvm`) e o Git. O programa roda no Windows 10 ou mais novo: o Electron deixou de suportar o Windows 7, 8 e 8.1.
 
 O projeto tem **dois** `package.json`: o da raiz (interface em Angular e o Electron) e o da pasta `app/` (o "backend" que roda no processo principal do Electron: banco de dados, emparceiramento, relatórios). As duas instalações são necessárias:
 

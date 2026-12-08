@@ -1,5 +1,4 @@
 import {app, BrowserWindow, ipcMain, screen} from 'electron';
-const PDFWindow = require('electron-pdf-window')
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -24,7 +23,16 @@ function appUrl(query = ''): string {
     // Path when running electron in local folder
     pathIndex = '../dist/index.html';
   }
-  return new URL(path.join('file:', __dirname, pathIndex)).href.concat(query);
+  // pathToFileURL: "new URL(path.join('file:', ...))" gerava "file:\C:\..." no Windows,
+  // aceito pelo Node 16 do Electron 21 e recusado pelas versões novas.
+  return pathToFileURL(path.join(__dirname, pathIndex)).href.concat(query);
+}
+
+// Ícone da janela: em desenvolvimento fica em dist/ (fora de app/); no programa
+// empacotado, a pasta dist vai para a raiz do app.asar.
+function appIconPath(): string {
+  const dev = path.join(__dirname, '../dist/assets/xs-e.png');
+  return fs.existsSync(dev) ? dev : path.join(__dirname, 'assets/xs-e.png');
 }
 
 let size;
@@ -59,7 +67,7 @@ function createWindow(): BrowserWindow {
       allowRunningInsecureContent: (serve),
       contextIsolation: false,  // false if you want to run e2e test with Spectron
     },
-    icon: __dirname + '/dist/assets/xs-e.png',
+    icon: appIconPath(),
   }
 
   // Create the browser window.
@@ -100,47 +108,30 @@ function createPdfWindow(): BrowserWindow {
     },
   });//to just open the browser in background
 
-
-  var options = {
-    landscape: true,
-    marginsType: 0,
-    printBackground: false,
-    printSelectionOnly: false,
-    pageSize: "A4",
-
-    marginTop: "15px",
-    marginBottom: "15px",
-    marginLeft: "15px",
-    marginRight: "15px",
-  };
-
-  // Use default printing options
   if (!fs.existsSync(path.join(app.getPath('userData'), '__temp_reports'))) {
     fs.mkdirSync(path.join(app.getPath('userData'), '__temp_reports'));
   }
 
-  // window_to_PDF.webContents.on('did-finish-load', () => {
-  //   setTimeout(() => {
-  //     const pdfPath = path.join(app.getPath('userData'), '__temp_reports', 'report.pdf')
-  //     console.log(window_to_PDF.webContents.toString())
-  //     window_to_PDF.webContents.printToPDF(options).then(data => {
-  //       fs.writeFile(pdfPath, data, (error) => {
-  //         if (error) throw error
-  //         console.log(`Wrote PDF successfully to ${pdfPath}`)
-  //       })
-  //     }).catch(error => {
-  //       console.error(`Failed to write PDF to ${pdfPath}: `, error)
-  //     })
-  //   }, 500);
-  // })
-
   return window_to_PDF;
 }
 
-function createShowPdfWindow() {
-  const win = new PDFWindow(browser_window_opts)
-
-  return win;
+// Janela do relatório: usa o visualizador de PDF do próprio Electron (Chromium).
+// Antes era a biblioteca electron-pdf-window, abandonada, que trazia um PDF.js
+// antigo (CVE-2024-4367) e dependia do evento "new-window", removido no Electron 22.
+// A janela só mostra o PDF: sem acesso ao Node.
+function createShowPdfWindow(): BrowserWindow {
+  return new BrowserWindow({
+    x: 0,
+    y: 0,
+    width: size.width,
+    height: size.height,
+    icon: browser_window_opts.icon,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
 }
 
 async function generateAndOpenPdf(angular_path){
@@ -148,17 +139,10 @@ async function generateAndOpenPdf(angular_path){
 
   await pdf_window.loadURL(pdf_url_angular); //give the file link you want to display
 
-  var options = {
+  const options = {
     landscape: true,
-    marginsType: 0,
     printBackground: false,
-    printSelectionOnly: false,
-    pageSize: "A4",
-
-    marginTop: "15px",
-    marginBottom: "15px",
-    marginLeft: "15px",
-    marginRight: "15px",
+    pageSize: "A4" as const,
   };
 
   // Espera a página do relatório buscar os dados, gera o PDF e só então o abre.

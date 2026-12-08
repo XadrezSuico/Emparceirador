@@ -16,7 +16,7 @@ jobs:
   build:
     strategy:
       matrix:
-        node-version: [18]
+        node-version: [22]
 
     # 22.04: no 24.04 o AppArmor bloqueia o sandbox do Electron 21 sem ajustes.
     runs-on: ubuntu-22.04

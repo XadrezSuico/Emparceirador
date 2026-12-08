@@ -56,7 +56,7 @@ export class ListPlayersComponent implements OnInit {
       }
 
       let players_request = await this.electronService.ipcRenderer.invoke("controller.players.listByTournament",this.tournament_uuid,[Ordering.START_NUMBER,Ordering.ALPHABETICAL]);
-      if(players_request.ok == 1){
+      if(players_request.ok === 1){
         this.players = players_request.players;
       }
     }

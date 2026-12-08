@@ -304,7 +304,7 @@ export class DashboardTournamentComponent implements OnInit {
   async onNewRound(event:string){
     if(event !== "0"){
       let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.get",event);
-      if(retorno.ok == 1){
+      if(retorno.ok === 1){
         this.last_round_number = retorno.round.number;
         this.selected_round_number = this.last_round_number;
 
@@ -338,7 +338,7 @@ export class DashboardTournamentComponent implements OnInit {
     let first_round_request = await this.electronService.ipcRenderer.invoke("controller.rounds.getByNumber",this.tournament.uuid,1);
     if(first_round_request.ok === 1){
       let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
-      if(retorno.ok == 1){
+      if(retorno.ok === 1){
         console.log("Standings updated");
       }
     }

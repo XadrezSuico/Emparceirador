@@ -108,7 +108,6 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
         }
       }else{
         if(this.selected_round_number > 0){
-          let category = this.categories[this.category_index_selected];
           let retorno = await this.electronService.ipcRenderer.invoke("controller.standings.listFromCategoryAndRoundNumber", this.internal_tournament.uuid, category.uuid, this.selected_round_number);
           if(retorno.ok){
             this.standings = retorno.standings;

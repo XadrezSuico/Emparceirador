@@ -348,7 +348,7 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
   row_selected = -1;
 
   selectRow(number){
-    if(this.row_selected != number && number < this.pairings.length){
+    if(this.row_selected !== number && number < this.pairings.length){
       this.row_selected = number;
     }
   }

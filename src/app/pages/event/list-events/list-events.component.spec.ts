@@ -1,9 +1,10 @@
 /* tslint:disable:no-unused-variable */
 import { async, ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { DebugElement } from '@angular/core';
+import { DebugElement, NO_ERRORS_SCHEMA } from '@angular/core';
 
 import { ListEventsComponent } from './list-events.component';
+import { ELECTRON_SERVICE_MOCK_PROVIDER } from '../../../testing/electron-service.mock';
 
 describe('ListEventsComponent', () => {
   let component: ListEventsComponent;
@@ -11,7 +12,9 @@ describe('ListEventsComponent', () => {
 
   beforeEach(async(() => {
     TestBed.configureTestingModule({
-      declarations: [ ListEventsComponent ]
+      providers: [ELECTRON_SERVICE_MOCK_PROVIDER],
+      declarations: [ ListEventsComponent ],
+      schemas: [NO_ERRORS_SCHEMA]
     })
     .compileComponents();
   }));

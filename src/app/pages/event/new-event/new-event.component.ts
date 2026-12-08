@@ -64,7 +64,7 @@ export class NewEventComponent implements OnInit {
       let retorno = await this.electronService.ipcRenderer.invoke("controller.events.create", this.xadrezsuico);
       console.log(retorno);
 
-      if(retorno.ok == 1){
+      if(retorno.ok === 1){
         Swal.fire({
           title: 'Sucesso!',
           text: 'Evento criado com sucesso!',

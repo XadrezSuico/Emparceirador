@@ -83,7 +83,7 @@ export class ListEventsComponent implements OnInit {
 
   async getEvents(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.events.listAll");
-    if(retorno.ok == 1){
+    if(retorno.ok === 1){
       this.events = retorno.events;
     }
     console.log(retorno);
@@ -116,7 +116,7 @@ export class ListEventsComponent implements OnInit {
 
   async delete(uuid){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.events.delete",uuid);
-    if(retorno.ok == 1){
+    if(retorno.ok === 1){
         Swal.fire({
           title: 'Sucesso!',
           text: 'Evento removido com sucesso!',

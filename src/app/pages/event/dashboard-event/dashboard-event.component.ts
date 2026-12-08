@@ -40,7 +40,7 @@ export class DashboardEventComponent implements OnInit, AfterViewInit {
 
   async getEvent(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.events.get",this.event_uuid);
-    if(retorno.ok == 1){
+    if(retorno.ok === 1){
       this.event = retorno.event;
 
       this.electronService.ipcRenderer.send("set-title", "Administrar Evento: ".concat(retorno.event.name));

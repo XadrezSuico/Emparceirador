@@ -4,6 +4,7 @@ import { By } from '@angular/platform-browser';
 import { DebugElement } from '@angular/core';
 
 import { PlayersTournamentComponent } from './players-tournament.component';
+import { ELECTRON_SERVICE_MOCK_PROVIDER } from '../../../../../../testing/electron-service.mock';
 
 describe('PlayersTournamentComponent', () => {
   let component: PlayersTournamentComponent;
@@ -11,6 +12,7 @@ describe('PlayersTournamentComponent', () => {
 
   beforeEach(async(() => {
     TestBed.configureTestingModule({
+      providers: [ELECTRON_SERVICE_MOCK_PROVIDER],
       declarations: [ PlayersTournamentComponent ]
     })
     .compileComponents();

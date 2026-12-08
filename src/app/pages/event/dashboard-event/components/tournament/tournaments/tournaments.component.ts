@@ -37,7 +37,7 @@ export class TournamentsComponent implements OnInit, AfterViewInit {
 
   async getTournaments(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.tournaments.listFromEvent",this.event_uuid);
-    if(retorno.ok == 1){
+    if(retorno.ok === 1){
       this.tournaments = retorno.tournaments;
     }
     console.log(retorno);
@@ -45,7 +45,7 @@ export class TournamentsComponent implements OnInit, AfterViewInit {
 
   async onNewTournament(event:string){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.tournaments.get",event);
-    if(retorno.ok == 1){
+    if(retorno.ok === 1){
       this.tournaments[this.tournaments.length] = retorno.tournament;
     }else{
       alert("error");

@@ -188,7 +188,7 @@
                           {{i+1}} - {{getOrderingName(ordering)}}
                         </td>
                         <td>
-                          <button type="button" class="btn btn-secondary btn-ordering btn-sm" (click)="putToUpOrdering(i)" [disabled]="!(i != 0)">
+                          <button type="button" class="btn btn-secondary btn-ordering btn-sm" (click)="putToUpOrdering(i)" [disabled]="i === 0">
                             <fa-icon [icon]="up_icon"></fa-icon>
                           </button>
                           <button type="button" class="btn btn-secondary btn-ordering btn-sm"
@@ -242,7 +242,7 @@
                           <small class="d-block text-muted" *ngIf="getTiebreakDescription(tiebreak_id)">{{getTiebreakDescription(tiebreak_id)}}</small>
                         </td>
                         <td>
-                          <button type="button" class="btn btn-secondary btn-sm btn-tiebreaks" (click)="putToUpTiebreak(i)" [disabled]="!(i != 0)">
+                          <button type="button" class="btn btn-secondary btn-sm btn-tiebreaks" (click)="putToUpTiebreak(i)" [disabled]="i === 0">
                             <fa-icon [icon]="up_icon"></fa-icon>
                           </button>
                           <button type="button" class="btn btn-secondary btn-sm btn-tiebreaks" (click)="putToDownTiebreak(i)"

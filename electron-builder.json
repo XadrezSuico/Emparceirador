@@ -10,15 +10,28 @@
     "!package.json",
     "!package-lock.json",
     "!tests/**/*",
+    "!vendor/**/*",
     {
       "from": "../dist",
-      "filter": ["**/*"]
+      "filter": [
+        "**/*"
+      ]
     }
   ],
   "win": {
     "icon": "dist/assets/icons",
     "target": [
       "portable"
+    ],
+    "extraResources": [
+      {
+        "from": "app/vendor/bbpPairings",
+        "to": "bbpPairings",
+        "filter": [
+          "win32-x64/**",
+          "README.md"
+        ]
+      }
     ]
   },
   "portable": {
@@ -34,6 +47,16 @@
     "icon": "dist/assets/icons",
     "target": [
       "AppImage"
+    ],
+    "extraResources": [
+      {
+        "from": "app/vendor/bbpPairings",
+        "to": "bbpPairings",
+        "filter": [
+          "linux-x64/**",
+          "README.md"
+        ]
+      }
     ]
   }
 }

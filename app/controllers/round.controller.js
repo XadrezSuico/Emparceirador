@@ -18,6 +18,8 @@ const Categories = require('../models/category.basic.model');
 // Tabelas de Berger da FIDE (C.05). A robin-js não as seguia.
 const { bergerRounds } = require('../helpers/berger.helper');
 const swissRules = require('../helpers/swiss-rules.helper');
+const unplayedRounds = require('../helpers/unplayed-rounds.helper');
+const bbpPairings = require('../helpers/bbp-pairings.helper');
 
 module.exports.setEvents = (ipcMain) => {
   database.sync();
@@ -410,6 +412,8 @@ async function generateRoundSwiss(tournament){
         }
 
         if(tournament.rounds_number > last_round.round.number){
+          let bbp = await pairWithBbp(tournament, last_round.round.number + 1);
+          if (bbp) return bbp;
           return await generateAnotherRoundSwiss(tournament, last_round);
         }else{
           return {ok:0,error:1,message:"O torneio conforme configuração não permite novas rodadas."};
@@ -418,6 +422,8 @@ async function generateRoundSwiss(tournament){
         return {ok:0,error:1,message:"Houve um problema na requisição de geração de nova rodada."};
       }
     }else{
+      let bbp = await pairWithBbp(tournament, 1);
+      if (bbp) return bbp;
       return await generateFirstRoundSwiss(tournament);
     }
   }
@@ -615,14 +621,7 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
   }
 
   if (!swiss_pairing) {
-    return {
-      ok: 0,
-      error: 1,
-      message: "Não foi possível emparceirar a rodada ".concat(String(round_number))
-        .concat(" sem quebrar as regras do suíço (sem revanche, no máximo um bye por jogador e nunca três vezes seguidas com a mesma cor).")
-        .concat(" Com os jogadores e resultados atuais não há emparceiramento possível. Para encerrar o torneio aqui, edite-o e reduza o número de rodadas para ")
-        .concat(String(round_number - 1)).concat(".")
-    };
+    return noPairingResult(round_number);
   }
 
   let player_by_id = {};
@@ -670,6 +669,101 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
   }
 
   return saveSwissPairings(tournament, round_number, round_pairings);
+}
+
+function noPairingResult(round_number) {
+  return {
+    ok: 0,
+    error: 1,
+    message: "Não foi possível emparceirar a rodada ".concat(String(round_number))
+      .concat(" sem quebrar as regras do suíço (sem revanche, no máximo um bye por jogador e nunca três vezes seguidas com a mesma cor).")
+      .concat(" Com os jogadores e resultados atuais não há emparceiramento possível. Para encerrar o torneio aqui, edite-o e reduza o número de rodadas para ")
+      .concat(String(round_number - 1)).concat(".")
+  };
+}
+
+// Emparceira a rodada pelo bbpPairings (Sistema Holandês da FIDE, C.04.3).
+// Devolve o resultado de saveSwissPairings, a mensagem de "sem emparceiramento
+// possível", ou null quando o motor não está disponível (ex.: macOS) ou falhou:
+// nesse caso o emparceiramento próprio é usado.
+async function pairWithBbp(tournament, round_number) {
+  if (!bbpPairings.isAvailable()) return null;
+
+  let players_request = await PlayersController.listFromTournament(null, tournament.uuid, tournament.ordering_sequence);
+  if (!players_request || players_request.ok !== 1 || players_request.players.length < 2) return null;
+
+  // Nº de emparceiramento: o nº inicial; sem nº inicial, a ordem do torneio.
+  let start_key = (player) => (Number(player.start_number) > 0) ? Number(player.start_number) : Infinity;
+  let players = players_request.players
+    .map((player, index) => ({ player, index }))
+    .sort((a, b) => (start_key(a.player) - start_key(b.player)) || (a.index - b.index))
+    .map(({ player }, i) => ({ id: i + 1, uuid: player.uuid, name: player.name, player: player }));
+
+  let history = new Map();
+  if (round_number > 1) {
+    let pairings_request = await PairingsController.listForTiebreaks(tournament.uuid, round_number - 1);
+    if (!pairings_request || pairings_request.ok !== 1) return null;
+    history = unplayedRounds.buildHistory(pairings_request.pairings, players.map(p => p.uuid), round_number - 1);
+  }
+
+  // Ausentes na rodada (marcados na tela de jogadores) não são emparceirados.
+  let absent = new Map();
+  for (let p of players) {
+    let round_config = (p.player.rounds_out) ? p.player.rounds_out[round_number] : null;
+    if (round_config && !round_config.status) absent.set(p.uuid, Number(round_config.points) || 0);
+  }
+  if (players.length - absent.size < 2) return null;
+
+  let result = await bbpPairings.pair({
+    name: tournament.name,
+    rounds_number: tournament.rounds_number,
+    bye_points: byePoints(tournament),
+    players: players,
+    history: history,
+    next_round: round_number,
+    absent: absent,
+  });
+  if (result.ok !== 1) {
+    if (result.reason === 'no_pairing') return noPairingResult(round_number);
+    if (result.reason !== 'unavailable') console.warn("bbpPairings: ".concat(result.message || result.reason).concat(" (usando o emparceiramento próprio)"));
+    return null;
+  }
+
+  // As regras obrigatórias valem também para o motor da FIDE. (O Sistema
+  // Holandês permite, só na última rodada e só para quem disputa as primeiras
+  // posições, repetir a cor; o programa não aceita isso e usa o emparceiramento
+  // próprio nesse caso.)
+  let rules_players = players.filter(p => !absent.has(p.uuid)).map(p => rulesPlayer(p, history, players));
+  let problem = swissRules.checkRound(rules_players, result.pairs, result.bye);
+  if (problem) {
+    console.warn("bbpPairings: emparceiramento recusado (".concat(problem).concat("); usando o emparceiramento próprio."));
+    return null;
+  }
+
+  let by_id = new Map(players.map(p => [p.id, p.player]));
+  let round_pairings = result.pairs.map(([white, black]) => [by_id.get(white), by_id.get(black)]);
+  if (result.bye !== null) round_pairings.push([by_id.get(result.bye), null]);
+  for (let p of players) {
+    if (absent.has(p.uuid)) round_pairings.push([p.player, null, true]);
+  }
+  return saveSwissPairings(tournament, round_number, round_pairings);
+}
+
+// Dados das regras obrigatórias (helpers/swiss-rules) a partir do histórico.
+function rulesPlayer(p, history, players) {
+  let id_by_uuid = new Map(players.map(other => [other.uuid, other.id]));
+  let rounds = (history.get(p.uuid) || []).filter(Boolean);
+  let played = rounds.filter(entry => entry.type === unplayedRounds.TYPE.PLAYED);
+  return {
+    id: p.id,
+    score: rounds.reduce((sum, entry) => sum + (Number(entry.points) || 0), 0),
+    rank: p.id,
+    // Mesmo critério de generateAnotherRoundSwiss: bye do emparceiramento, ou
+    // os pontos de uma vitória sem jogar (W.O. ou ausência valendo 1).
+    receivedBye: rounds.some(entry => entry.type === unplayedRounds.TYPE.PAB || (entry.type === unplayedRounds.TYPE.FORFEIT_WIN && Number(entry.points) >= 1)),
+    avoid: played.map(entry => id_by_uuid.get(entry.opponent_uuid)).filter(Boolean),
+    colors: played.map(entry => entry.color),
+  };
 }
 
 // Emparceira a rodada respeitando as regras obrigatórias (helpers/swiss-rules).

@@ -2,6 +2,11 @@ const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { bootstrap, model, createEvent, createTournament, defaultCategory } = require('./helpers/setup');
 const rules = require('../helpers/swiss-rules.helper');
+const bbp = require('../helpers/bbp-pairings.helper');
+
+// Os testes de torneio rodam com os dois motores: o bbpPairings (Windows/Linux
+// 64 bits) e o emparceiramento próprio.
+const ENGINES = [['próprio', false]].concat(bbp.executablePath() ? [['bbpPairings', true]] : []);
 
 let c;
 let event;
@@ -119,7 +124,9 @@ test('3 jogadores e 10 rodadas: recusa antes da 1ª rodada, explicando o limite'
   assert.equal((await model('round.basic.model').count({ where: { tournamentUuid: T } })), 0);
 });
 
-test('3 jogadores e 3 rodadas: cada um enfrenta os outros dois e recebe exatamente um bye', async () => {
+for (const [engine, use_bbp] of ENGINES) {
+test('[' + engine + '] 3 jogadores e 3 rodadas: cada um enfrenta os outros dois e recebe exatamente um bye', async () => {
+  bbp.setEnabled(use_bbp);
   for (let run = 0; run < 5; run++) {
     const T = await createTournament(c, event.uuid, { rounds_number: 3 });
     await createPlayers(T, 3);
@@ -134,9 +141,11 @@ test('3 jogadores e 3 rodadas: cada um enfrenta os outros dois e recebe exatamen
     const byes = history.flat().filter(p => !p.player_b_uuid).map(p => p.player_a_uuid);
     assert.equal(new Set(byes).size, 3, 'cada jogador fica de bye uma vez');
   }
+  bbp.setEnabled(true);
 });
 
-test('simulação: em todas as rodadas geradas valem as regras; com rodadas folgadas o torneio sempre termina', async () => {
+test('[' + engine + '] simulação: em todas as rodadas geradas valem as regras; com rodadas folgadas o torneio sempre termina', async () => {
+  bbp.setEnabled(use_bbp);
   let completed = 0;
   let stuck = 0;
   for (const n of [4, 5, 6, 7, 8, 9, 11, 14]) {
@@ -164,4 +173,6 @@ test('simulação: em todas as rodadas geradas valem as regras; com rodadas folg
     }
   }
   assert.ok(completed >= 8, 'terminados: ' + completed + ', travados: ' + stuck);
+  bbp.setEnabled(true);
 });
+}

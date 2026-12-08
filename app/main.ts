@@ -3,10 +3,29 @@ const PDFWindow = require('electron-pdf-window')
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
+import { pathToFileURL } from 'url';
 
 let win: BrowserWindow = null;
 const args = process.argv.slice(1),
-  serve = args.some(val => val === '--serve --inspect=5858');
+  // "npm start" abre o Electron com "--serve": a interface vem do servidor de
+  // desenvolvimento do Angular (localhost:4200). Antes só era reconhecido o
+  // texto exato "--serve --inspect=5858", que nenhum script passa; o app tentava
+  // abrir dist/index.html (inexistente em desenvolvimento) e a tela ficava branca.
+  serve = args.some(val => val === '--serve' || val.startsWith('--serve '));
+
+// Endereço da interface Angular: servidor de desenvolvimento ou arquivos compilados.
+function appUrl(query = ''): string {
+  if (serve) {
+    return 'http://localhost:4200/'.concat(query);
+  }
+  // Path when running electron executable
+  let pathIndex = './index.html';
+  if (fs.existsSync(path.join(__dirname, '../dist/index.html'))) {
+    // Path when running electron in local folder
+    pathIndex = '../dist/index.html';
+  }
+  return new URL(path.join('file:', __dirname, pathIndex)).href.concat(query);
+}
 
 let size;
 let browser_window_opts;
@@ -52,20 +71,11 @@ function createWindow(): BrowserWindow {
     debug();
 
     require('electron-reloader')(module);
-    win.loadURL('http://localhost:4200');
+    win.loadURL(appUrl());
   } else {
     console.log("serve: no")
-    // Path when running electron executable
-    let pathIndex = './index.html';
-
-    if (fs.existsSync(path.join(__dirname, '../dist/index.html'))) {
-       // Path when running electron in local folder
-      pathIndex = '../dist/index.html';
-    }
-
-    const url = new URL(path.join('file:', __dirname, pathIndex));
-    console.log(url.href);
-    win.loadURL(url.href);
+    console.log(appUrl());
+    win.loadURL(appUrl());
   }
 
   // Emitted when the window is closed.
@@ -137,20 +147,10 @@ function createShowPdfWindow() {
 }
 
 async function generateAndOpenPdf(angular_path){
-  // Path when running electron executable
-  let pathIndex = './index.html';
+  const pdf_url_angular = appUrl("?elec_route=".concat(angular_path));
+  console.log(pdf_url_angular);
 
-  if (fs.existsSync(path.join(__dirname, '../dist/index.html'))) {
-      // Path when running electron in local folder
-    pathIndex = '../dist/index.html';
-  }
-
-  const url = new URL(path.join('file:', __dirname, pathIndex));
-
-  console.log(url);
-  console.log(url.href.concat("?elec_route=").concat(angular_path));
-
-  await pdf_window.loadURL(url.href.concat("?elec_route=").concat(angular_path)); //give the file link you want to display
+  await pdf_window.loadURL(pdf_url_angular); //give the file link you want to display
 
   var options = {
     landscape: true,
@@ -165,29 +165,24 @@ async function generateAndOpenPdf(angular_path){
     marginRight: "15px",
   };
 
-  setTimeout(() => {
-      const pdfPath = path.join(app.getPath('userData'), '__temp_reports', 'report.pdf')
-      console.log(pdf_window.webContents.toString())
-      pdf_window.webContents.printToPDF(options).then(data => {
-        fs.writeFile(pdfPath, data, (error) => {
-          if (error) throw error
-          console.log(`Wrote PDF successfully to ${pdfPath}`)
-        })
-      }).catch(error => {
-        console.log(`Failed to write PDF to ${pdfPath}: `, error)
-      })
-  }, 500);
+  // Espera a página do relatório buscar os dados, gera o PDF e só então o abre.
+  // Antes a janela abria num tempo fixo (1,5 s), às vezes antes de o arquivo
+  // terminar de ser gravado, e o caminho do Windows ("C:...") virava um
+  // endereço inválido.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const pdfPath = path.join(app.getPath('userData'), '__temp_reports', 'report.pdf');
+  try {
+    const data = await pdf_window.webContents.printToPDF(options);
+    await fs.promises.writeFile(pdfPath, data);
+    console.log(`Wrote PDF successfully to ${pdfPath}`);
+  } catch (error) {
+    console.log(`Failed to write PDF to ${pdfPath}: `, error);
+    return;
+  }
 
-  setTimeout(() => {
-
-    let window_show_pdf = createShowPdfWindow();
-
-    const pdf_url = new URL(path.join(app.getPath('userData'), '__temp_reports', 'report.pdf'));
-    window_show_pdf.loadURL(pdf_url.href)
-
-    window_show_pdf.setTitle("Relatório");
-
-  }, 1500);
+  let window_show_pdf = createShowPdfWindow();
+  window_show_pdf.loadURL(pathToFileURL(pdfPath).href);
+  window_show_pdf.setTitle("Relatório");
 }
 
 const event_controller = require("./controllers/event.controller")

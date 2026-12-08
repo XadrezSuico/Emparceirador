@@ -201,6 +201,10 @@ const tiebreak_controller = require("./controllers/tiebreak.controller")
 
 const import_export_controller = require("./controllers/import-export.controller")
 
+// Todos os handlers passam por aqui: o front sempre recebe { ok, error, message }.
+const { wrapIpcMain } = require("./helpers/ipc.helper")
+const safeIpcMain = wrapIpcMain(ipcMain, ["controller.import-export."])
+
 try {
   // This method will be called when Electron has finished
   // initialization and is ready to create browser windows.
@@ -212,16 +216,16 @@ try {
 
     setTimeout(async () =>{
       ipcMain.on('set-title', setTitle)
-      event_controller.setEvents(ipcMain)
-      tournament_controller.setEvents(ipcMain)
-      category_controller.setEvents(ipcMain)
-      player_controller.setEvents(ipcMain, generateAndOpenPdf)
-      round_controller.setEvents(ipcMain)
-      pairing_controller.setEvents(ipcMain, generateAndOpenPdf)
-      standing_controller.setEvents(ipcMain, generateAndOpenPdf)
-      tiebreak_controller.setEvents(ipcMain)
+      event_controller.setEvents(safeIpcMain)
+      tournament_controller.setEvents(safeIpcMain)
+      category_controller.setEvents(safeIpcMain)
+      player_controller.setEvents(safeIpcMain, generateAndOpenPdf)
+      round_controller.setEvents(safeIpcMain)
+      pairing_controller.setEvents(safeIpcMain, generateAndOpenPdf)
+      standing_controller.setEvents(safeIpcMain, generateAndOpenPdf)
+      tiebreak_controller.setEvents(safeIpcMain)
 
-      import_export_controller.setEvents(ipcMain)
+      import_export_controller.setEvents(safeIpcMain)
 
 
 

@@ -92,7 +92,7 @@ async function withTransaction(fn) {
     try {
       await action();
     } catch (error) {
-      console.log(error);
+      console.error(error);
     }
   }
   return result;

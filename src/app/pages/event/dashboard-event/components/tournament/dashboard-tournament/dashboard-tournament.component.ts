@@ -131,14 +131,10 @@ export class DashboardTournamentComponent implements OnInit {
 
   async get(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.tournaments.get", this.tournament_uuid);
-    console.log("dashboard-tournament get");
     if(retorno.ok){
       this.tournament = retorno.tournament;
       this.tournament_edit = JSON.parse(JSON.stringify(retorno.tournament));
 
-      console.log("dashboard-tournament get");
-      console.log(this.tournament);
-      console.log(this.tournament_edit);
 
       this.registerNotSelectedOrdering();
 
@@ -149,9 +145,7 @@ export class DashboardTournamentComponent implements OnInit {
   }
 
   async getLastRound(){
-    console.log("dashboard-tournament getLastRound");
     let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.getLastRound", this.tournament_uuid);
-    console.log(retorno);
     if(retorno.ok){
       this.last_round_number = retorno.round.number;
       this.selected_round_number = retorno.round.number;
@@ -163,7 +157,6 @@ export class DashboardTournamentComponent implements OnInit {
 
 
   async save(){
-    console.log("dashboard-tournament save");
     let retorno;
     if(this.tournament_uuid){
       if(this.last_round_number > this.tournament_edit.rounds_number && this.tournament_edit.tournament_type === TournamentType.SWISS){
@@ -202,7 +195,6 @@ export class DashboardTournamentComponent implements OnInit {
       }
 
     }else{
-      console.log(this.tournament_edit);
       retorno = await this.electronService.ipcRenderer.invoke("controller.tournaments.create", this.event_uuid, this.tournament_edit);
 
       if(retorno.ok){
@@ -246,7 +238,6 @@ export class DashboardTournamentComponent implements OnInit {
       }
     }
 
-    console.log(retorno);
   }
 
 
@@ -310,7 +301,6 @@ export class DashboardTournamentComponent implements OnInit {
 
         this.onResultChange();
       }
-      console.log(retorno);
     }else{
       this.last_round_number = 0;
       this.selected_round_number = this.last_round_number;
@@ -337,10 +327,7 @@ export class DashboardTournamentComponent implements OnInit {
   async updateStandings(){
     let first_round_request = await this.electronService.ipcRenderer.invoke("controller.rounds.getByNumber",this.tournament.uuid,1);
     if(first_round_request.ok === 1){
-      let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
-      if(retorno.ok === 1){
-        console.log("Standings updated");
-      }
+      await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
     }
   }
 
@@ -422,7 +409,6 @@ export class DashboardTournamentComponent implements OnInit {
         }
       }else{
         let  retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.canGenerateNewRound", this.tournament_uuid);
-        console.log(retorno);
         if(retorno.ok){
           if(retorno.result){
             this.tournament_status = {
@@ -469,7 +455,6 @@ export class DashboardTournamentComponent implements OnInit {
 
   async getTiebreaks(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.tiebreaks.get");
-    console.log(retorno);
     this.tiebreaks = [];
     this.tiebreaks_by_id = {};
 
@@ -492,7 +477,6 @@ export class DashboardTournamentComponent implements OnInit {
         this.tiebreaks_by_id[tiebreak.id] = tiebreak;
       }
 
-      console.log(this.tiebreaks_by_id);
 
       this.registerNotSelectedTiebreaks();
     }

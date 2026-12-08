@@ -45,7 +45,6 @@ export class DashboardEventComponent implements OnInit, AfterViewInit {
 
       this.electronService.ipcRenderer.send("set-title", "Administrar Evento: ".concat(retorno.event.name));
     }
-    console.log(retorno);
   }
 
   getTimeControl(){

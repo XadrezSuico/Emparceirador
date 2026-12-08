@@ -73,7 +73,6 @@ async function create(event, event_uuid, tournament, is_import = false){
         forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
         bye_points: normalizeByePoints(tournament.bye_points),
       })
-      // console.log(resultadoCreate);
 
       // A categoria é obrigatória para o jogador: todo torneio nasce com "Absoluto".
       await CategoriesController.ensureDefaultCategory(null, resultadoCreate.uuid);
@@ -82,7 +81,7 @@ async function create(event, event_uuid, tournament, is_import = false){
 
       return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 }
 
@@ -101,12 +100,11 @@ async function Import(event, event_uuid, tournament, is_import = false) {
       forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
       bye_points: normalizeByePoints(tournament.bye_points),
     })
-    // console.log(resultadoCreate);
 
 
     return { ok: 1, error: 0, data: { uuid: resultadoCreate.uuid } };
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
@@ -130,7 +128,7 @@ async function listAll() {
     }
     return {ok:1,error:0,tournaments:tournaments_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -151,10 +149,9 @@ async function listFromEvent(event,event_uuid) {
         },
       ]
     });
-    // console.log(tournaments);
     return { ok: 1, error: 0, tournaments: await TournamentDTO.convertToExportList(tournaments)};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -181,7 +178,7 @@ async function get(e,uuid) {
     }
     return { ok: 0, error: 1, message: "Torneio não encontrado" };
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
   return { ok: 0, error: 1, message: "Torneio não encontrado" };
 }
@@ -203,12 +200,11 @@ async function update(e,uuid,tournament){
           uuid:uuid
         }
       })
-      // console.log(resultado);
 
       need_export(tournament.uuid);
       return {ok:1,error:0};
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 
 }
@@ -225,7 +221,7 @@ async function getPlayerPoints(e,uuid,player_uuid) {
       }
     }
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
   return {ok:0,error:1,message:"Erro desconhecido"}
 }
@@ -243,7 +239,7 @@ async function remove(e, uuid) {
     }
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 

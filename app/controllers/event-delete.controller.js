@@ -29,27 +29,23 @@ async function removeSteps(uuid) {
             let standings_request = await StandingsController.listFromRound(null, tournament.uuid, round.uuid);
             if (standings_request.ok === 1) {
               for (let standing of standings_request.standings) {
-                console.log("standing-d-".concat(standing.uuid));
-                await StandingsController.remove(standing.uuid);
+                await StandingsController.remove(null, standing.uuid);
               }
             }
 
             let pairings_request = await PairingsController.listByRound(null, round.uuid);
             if(pairings_request.ok === 1){
               for (let pairing of pairings_request.pairings) {
-                console.log("pairing-d-".concat(pairing.uuid));
-                await PairingsController.remove(pairing.uuid);
+                await PairingsController.remove(null, pairing.uuid);
               }
             }
-            console.log("round-d-".concat(round.uuid));
-            await RoundsController.remove(round.uuid)
+            await RoundsController.remove(null, round.uuid)
           }
         }
 
         let players_request = await PlayersController.listByTournament(null,tournament.uuid);
         if(players_request.ok === 1){
           for (let player of players_request.players) {
-            console.log("player-d-".concat(player.uuid));
             await PlayersController.remove(null,player.uuid,true);
           }
         }
@@ -57,12 +53,10 @@ async function removeSteps(uuid) {
         let categories_request = await CategoriesController.listFromTournament(null,tournament.uuid);
         if(categories_request.ok === 1){
           for (let category of categories_request.categories) {
-            console.log("category-d-".concat(category.uuid));
             await CategoriesController.remove(null,category.uuid,true);
           }
         }
 
-        console.log("tournament-d-".concat(tournament.uuid));
         await TournamentsController.remove(null, tournament.uuid);
       }
     }
@@ -74,7 +68,7 @@ async function removeSteps(uuid) {
 
     return {ok:1,error:0};
   }catch(error){
-    console.log(error);
+    console.error(error);
   }
   return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
 

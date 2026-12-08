@@ -57,7 +57,6 @@ export class ListStandingsComponent implements OnInit {
 
 
         let retorno = await this.electronService.ipcRenderer.invoke("controller.tiebreaks.getFromList", this.tournament.tiebreaks);
-        console.log(retorno);
         if(retorno.ok){
           this.tiebreaks = retorno.tiebreaks;
         }

@@ -33,31 +33,22 @@ module.exports.save_file_dialog = save_file_dialog
 module.exports.export_event = export_event
 
 function test(){
-  console.log("chegou no teste")
 
 }
 
 async function open_file_dialog(event,data) {
-  console.log("Open file dialog");
   let open_request = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), {
     filters: [{ name: "Arquivo do XadrezSuíço Emparceirador", extensions: ["xadrezsuico-json"] }],
     properties: ['openFile']
   });
 
   if (!open_request.canceled) {
-    console.log("Confirmed");
-    console.log(open_request);
 
     await import_event(null, open_request.filePaths[0],data);
-  } else {
-    console.log("Rejected");
   }
 
 }
 async function import_event(e, file_path, data) {
-  console.log("import_event");
-  console.log(file_path);
-  console.log(data);
   try {
     let data_request = {};
     if (data) {
@@ -66,7 +57,6 @@ async function import_event(e, file_path, data) {
     if (!file_path) {
       if (data_request) {
         if (data_request.file_path) {
-          console.log("file_path at the data");
           file_path = data_request.file_path;
         }
       }
@@ -74,14 +64,13 @@ async function import_event(e, file_path, data) {
     if(file_path){
       fs.readFile(file_path, 'utf8', async (err, data) => {
         if (err) {
-          return console.log(err);
+          return console.error(err);
         }
         let file_obj = JSON.parse(data);
 
         let hash = getHash(JSON.stringify(file_obj.event));
 
         if (hash === file_obj.hash || !(hash === file_obj.hash) && data_request.is_hash_confirmed) {
-          console.log("hash is the same or accepted to read")
 
 
           let event_request = await EventsController.get(null,file_obj.event.uuid);
@@ -93,7 +82,6 @@ async function import_event(e, file_path, data) {
                 await EventsController.remove(null,file_obj.event.uuid);
               }
 
-              // console.log(file_obj.event);
 
               let ids = await checkIds(file_obj.event);
 
@@ -104,37 +92,31 @@ async function import_event(e, file_path, data) {
 
               let new_event_request = await EventsController.import(null, file_event_obj, true);
               if (new_event_request.ok !== 1) return new_event_request;
-              // console.log("new_event_request");
               for(let tournament_obj of file_event_obj.tournaments){
                 tournament_obj.uuid = ids[tournament_obj.uuid];
 
                 let new_tournament_request = await TournamentsController.import(null, file_event_obj.uuid, tournament_obj, true);
                 if (new_tournament_request.ok === 1) {
-                  // console.log("new_tournament_request");
                   for(let category_obj of tournament_obj.categories){
                     category_obj.uuid = ids[category_obj.uuid];
                     let new_category_request = await CategoriesController.import(null, tournament_obj.uuid, category_obj, true);
-                    // console.log("new_category_request");
                   }
 
                   for(let player_obj of tournament_obj.players){
                     player_obj.uuid = ids[player_obj.uuid];
                     player_obj.category_uuid = ids[player_obj.category_uuid];
                     let new_player_request = await PlayersController.import(null, tournament_obj.uuid, player_obj, true);
-                    // console.log("new_player_request");
                   }
 
                   for (let round_obj of tournament_obj.rounds) {
                     round_obj.uuid = ids[round_obj.uuid];
                     let new_round_request = await RoundsController.import(null, tournament_obj.uuid, round_obj);
                     if(new_round_request.ok === 1){
-                      // console.log("new_round_request");
                       for (let pairing_obj of round_obj.pairings) {
                         pairing_obj.uuid = ids[pairing_obj.uuid];
                         pairing_obj.player_a_uuid = ids[pairing_obj.player_a_uuid];
                         pairing_obj.player_b_uuid = (pairing_obj.player_b_uuid) ? ids[pairing_obj.player_b_uuid] : null;
                         let new_pairing_request = await PairingsController.import(null, round_obj.uuid, pairing_obj);
-                        // console.log("new_pairing_request");
                         // if(pairing_obj.have_result){
                         //   let update_pairing_request = await PairingsController.update(null, pairing_obj, true);
                         // }
@@ -144,9 +126,7 @@ async function import_event(e, file_path, data) {
 
                   let first_round = await RoundsController.getByNumber(null, tournament_obj.uuid, 1);
                   if (first_round && first_round.ok === 1) {
-                    console.log("first_round");
                     let update_standings_request = await RoundsController.updateStandings(null,first_round.round.uuid);
-                    console.log("update_standings_request");
                   }
                 }
               }
@@ -188,7 +168,6 @@ async function import_event(e, file_path, data) {
           }
 
         }else{
-          console.log("hash is different")
 
           let data_confirmed = data_request;
           data_confirmed.is_hash_confirmed = true;
@@ -215,11 +194,9 @@ async function import_event(e, file_path, data) {
 
         }
       });
-    }else{
-      console.log("file_path null")
     }
   } catch (error) {
-    return console.log(error);
+    return console.error(error);
   }
 }
 
@@ -292,34 +269,24 @@ async function export_event(event_uuid){
         hash: getHash(event_string)
       }
 
-      // console.log("hash")
-      // console.log(file_obj.hash);
-      // console.log("hash-obj")
-      // console.log(getHash(JSON.stringify(file_obj.event)));
-      // console.log("hash-obj2")
-      // console.log(getHash(JSON.stringify((JSON.parse(JSON.stringify(file_obj))).event)));
 
 
       fs.writeFile(event.file_path, JSON.stringify(file_obj), function (err, data) {
         if (err) {
-          return console.log(err);
+          return console.error(err);
         }
-        console.log(data);
       });
     }
   }
 }
 
 async function save_file_dialog(event, renderer_event = null) {
-  console.log("Open save dialog");
   let save_request = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow(), {
     filters:[{name:"Arquivo do XadrezSuíço Emparceirador",extensions:["xadrezsuico-json"]}],
     properties: ['createDirectory']
   });
 
   if(!save_request.canceled){
-    console.log("Confirmed");
-    console.log(save_request);
     if (renderer_event){
       if (ipcMain.webContents){
         ipcMain.webContents.send(renderer_event, save_request.filePath);
@@ -327,14 +294,11 @@ async function save_file_dialog(event, renderer_event = null) {
         BrowserWindow.getFocusedWindow().webContents.send(renderer_event, save_request.filePath);
       }
     }
-  }else{
-    console.log("Rejected");
   }
 }
 
 async function checkIds(event){
   // return new Promise(async (myResolve, myReject) => {
-    // console.log(event);
 
     let ids = [];
 
@@ -387,7 +351,6 @@ async function checkIds(event){
 
     }
 
-    console.log(ids);
     return ids;
   //   myResolve(ids);
   // });

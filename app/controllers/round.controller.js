@@ -66,10 +66,9 @@ async function create(event, tournament_uuid, round){
         number: round.number,
         tournamentUuid: tournament_uuid
       })
-      // console.log(resultadoCreate);
       return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 }
 async function Import(event, tournament_uuid, round) {
@@ -79,10 +78,9 @@ async function Import(event, tournament_uuid, round) {
       number: round.number,
       tournamentUuid: tournament_uuid
     })
-    // console.log(resultadoCreate);
     return { ok: 1, error: 0, data: { uuid: resultadoCreate.uuid } };
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
@@ -102,7 +100,7 @@ async function listAll() {
     }
     return {ok:1,error:0,rounds:rounds_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -126,7 +124,7 @@ async function listFromTournament(event,tournament_uuid) {
     }
     return {ok:1,error:0,rounds:rounds_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -156,10 +154,9 @@ async function get(e,uuid) {
     }
 
     return { ok: 0, error: 1, message: "Rodada não encontrada" }
-    // console.log(round);
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -183,7 +180,7 @@ async function getByNumber(e,tournament_uuid,number) {
     }
     return {ok:0,error:1,message:"Rodada não encontrada"}
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -196,11 +193,10 @@ async function update(e,round){
           uuid: round.uuid
         }
       })
-    // console.log(resultado);
       need_export(round.uuid);
       return {ok:1,error:0};
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 
 }
@@ -221,7 +217,7 @@ async function remove(e, uuid) {
     }
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 async function removeByTournament(e, tournament_uuid) {
@@ -234,14 +230,13 @@ async function removeByTournament(e, tournament_uuid) {
     return { ok: 1, error: 0 };
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
 
 async function getLastRound(e,tournament_uuid) {
   try {
-    // console.log("getLastRound")
     let round = await Rounds.findOne({
       where: {
         tournamentUuid: tournament_uuid
@@ -258,16 +253,13 @@ async function getLastRound(e,tournament_uuid) {
     });
 
     if (round){
-      // console.log(round)
-      // console.log("-")
-      // console.log(await RoundDTO.convertToExport(round))
 
       return { ok: 1, error: 0, round: await RoundDTO.convertToExport(round) };
     }else{
       return { ok: 0, error: 1, message: "Rodada não encontrada -" };
     }
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -279,11 +271,10 @@ async function getRoundsCount(e,tournament_uuid) {
       }
     });
 
-    // console.log("Count: ".concat(String(count)));
 
     return {ok:1,error:0,count:count};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -317,7 +308,7 @@ async function generateRound(e,tournament_uuid){
       return (result) ? result : { ok: 0, error: 1, message: "Não foi possível emparceirar a rodada." };
     });
   } catch (error) {
-    console.log(error);
+    console.error(error);
     return { ok: 0, error: 1, message: "Erro ao emparceirar a rodada: ".concat((error && error.message) ? error.message : String(error)) };
   }
 }
@@ -388,15 +379,11 @@ async function unPairRoundSteps(tournament_uuid, round_number) {
 }
 
 async function generateRoundSwiss(tournament){
-  // console.log("generateRoundSwiss");
   let rounds_count = await getRoundsCount(null,tournament.uuid);
   if(rounds_count.ok === 1){
     if(rounds_count.count > 0){
-      // console.log("Rounds count: ".concat(rounds_count.count))
-      // console.log(tournament);
       let last_round = await getLastRound(null,tournament.uuid);
 
-      // console.log(last_round)
 
       if(last_round && last_round.ok === 1){
         // A tela já desabilita o botão, mas a regra precisa valer também aqui:
@@ -427,7 +414,6 @@ async function generateRoundSwiss(tournament){
 }
 
 async function generateFirstRoundSwiss(tournament){
-  // console.log("generateFirstRoundSwiss");
   let pairings = [];
   let outs = [];
   let players = [];
@@ -436,12 +422,9 @@ async function generateFirstRoundSwiss(tournament){
   if(retorno_players.ok === 1){
 
     for (let player of retorno_players.players) {
-      console.log(player.name);
       await new Promise((res, rej) => {
-        console.log(player.rounds_out);
         if (player.rounds_out[1]) {
           if (!player.rounds_out[1].status) {
-            console.log(player.rounds_out[1]);
             outs[outs.length] = player;
           } else {
             players[players.length] = player;
@@ -453,14 +436,9 @@ async function generateFirstRoundSwiss(tournament){
       })
     }
 
-    console.log("players: ")
-    console.log(players)
-    console.log("outs: ")
-    console.log(outs)
 
 
 
-    // console.log("retorno_players");
     let total_players = players.length;
 
     let list_one_count = 0;
@@ -611,7 +589,7 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
   try {
     ({ Swiss } = await import('tournament-pairings'));
   } catch (error) {
-    console.log(error);
+    console.error(error);
     return { ok: 0, error: 1, message: "Não foi possível carregar a biblioteca de emparceiramento suíço." };
   }
 
@@ -628,11 +606,11 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
         swiss_return = result;
         break;
       }
-      console.log("Swiss: resultado inválido (restrict_score_groups=".concat(String(restrict_score_groups)).concat(")"));
-      console.log(result);
+      console.warn("Swiss: resultado inválido (restrict_score_groups=".concat(String(restrict_score_groups)).concat(")"));
+      console.warn(result);
     } catch (error) {
-      console.log("Swiss: erro (restrict_score_groups=".concat(String(restrict_score_groups)).concat(")"));
-      console.log(error);
+      console.warn("Swiss: erro (restrict_score_groups=".concat(String(restrict_score_groups)).concat(")"));
+      console.error(error);
     }
   }
 
@@ -820,7 +798,7 @@ async function saveRoundPairings(tournament, number, pairings, build_request, pa
       throw new Error("falha ao calcular a classificação");
     }
   } catch (error) {
-    console.log(error);
+    console.error(error);
     return { ok: 0, error: 1, message: "Não foi possível gravar a rodada ".concat(String(number)).concat(": ").concat(error.message).concat(". Nenhuma alteração foi mantida.") };
   }
 
@@ -868,7 +846,6 @@ async function saveSwissPairings(tournament, number, pairings) {
 }
 
 async function generateSchuringTournament(tournament){
-  // console.log("generateSchuringTournament");
   let players_request = await PlayersController.listFromTournament(null, tournament.uuid, ["START_NUMBER", "ALPHABETICAL"]);
   if(!players_request || players_request.ok !== 1){
     return { ok: 0, error: 1, message: "Não foi possível carregar os jogadores do torneio." };
@@ -923,7 +900,6 @@ async function canGenerateNewRound(e, tournament_uuid){
     let get_last_round = await getLastRound(null,tournament_uuid);
     if(get_last_round.ok === 1){
       let last_round = get_last_round.round;
-      // console.log(last_round)
       if(tournament.tournament_type === "SWISS"){
         if(tournament.rounds_number === last_round.number){
           return {ok:1,error:0,result:false,message:"Última rodada, não é possível gerar nova rodada"}
@@ -972,13 +948,11 @@ async function updateStandings(e,round_uuid, limit_number = null){
 
 async function updateStandingsSteps(round_uuid, limit_number = null){
   if(round_uuid){
-    console.log("updateStandings: ".concat(round_uuid))
     let round_request = await get(null,round_uuid);
     if(round_request.ok === 1){
       let round = round_request.round;
       let tournament = round.tournament;
 
-      // console.log(round);
 
       let remove_by_round_request = await StandingsController.removeByRound(null,round.uuid);
       if(remove_by_round_request.ok === 1){
@@ -986,12 +960,9 @@ async function updateStandingsSteps(round_uuid, limit_number = null){
         let all_players_request = await PlayersController.listByTournament(null,tournament.uuid);
         if(all_players_request.ok === 1){
           for(let player of all_players_request.players){
-            // console.log("Part1")
             await generateStandingPoints(null,tournament,round,player);
           }
-          // console.log("Part2")
           await generateStandingTiebreaks(null, tournament, round);
-          // console.log("Part3")
           await orderPlayersTournament(null, tournament, round);
           await orderPlayersCategories(null, tournament, round);
         }
@@ -1004,7 +975,6 @@ async function updateStandingsSteps(round_uuid, limit_number = null){
             if (last_round_request.round.uuid !== round.uuid) {
               let next_round_request = await getByNumber(null, tournament.uuid, round.number + 1);
               if (next_round_request.ok === 1) {
-                // console.log("Next round: ".concat(next_round_request.round.uuid));
                 return await updateStandings(null, next_round_request.round.uuid);
               }
             }
@@ -1016,7 +986,6 @@ async function updateStandingsSteps(round_uuid, limit_number = null){
           if (last_round_request.round.uuid !== round.uuid) {
             let next_round_request = await getByNumber(null, tournament.uuid, round.number + 1);
             if (next_round_request.ok === 1) {
-              // console.log("Next round: ".concat(next_round_request.round.uuid));
               return await updateStandings(null, next_round_request.round.uuid);
             }
           }
@@ -1030,8 +999,6 @@ async function updateStandingsSteps(round_uuid, limit_number = null){
 
 async function generateStandingPoints(e, tournament, round, player) {
   if(tournament && round && player){
-    // console.log("generateStandingPoints");
-    // console.log(player);
     let standing = {
       round_number: round.number,
       place: 0,
@@ -1044,11 +1011,8 @@ async function generateStandingPoints(e, tournament, round, player) {
       category_uuid: player.category_uuid
     };
 
-    // console.log(round);
 
     let pairings_return = await PairingsController.listPlayerPairings(null, tournament.uuid, player.uuid, round.number);
-    // console.log("Player pairings");
-    // console.log(pairings_return);
     if (pairings_return.ok === 1) {
       for (let player_pairing of pairings_return.player_pairings) {
         if (player_pairing) {
@@ -1074,9 +1038,6 @@ async function generateStandingPoints(e, tournament, round, player) {
 }
 
 async function generateStandingTiebreaks(e, tournament, round) {
-  // console.log("generateStandingTiebreaks");
-  // console.log("tournament: ".concat(tournament.uuid));
-  // console.log("round: ".concat(round.uuid));
   let standings_request = await StandingsController.listFromRound(null, tournament.uuid, round.uuid);
   if (standings_request.ok === 1) {
     let standings = standings_request.standings;
@@ -1091,44 +1052,27 @@ async function generateStandingTiebreaks(e, tournament, round) {
 }
 
 async function orderPlayersTournament(e, tournament, round) {
-  // console.log("orderPlayersTournament");
-  // console.log("tournament: ".concat(tournament.uuid));
-  // console.log("round: ".concat(round.uuid));
   let standings_request = await StandingsController.listFromRound(null,tournament.uuid,round.uuid);
   if(standings_request.ok === 1){
     let standings = standings_request.standings;
-    // console.log(standings);
-    // console.log("sorting");
     standings.sort(sortFunction);
-    // console.log(standings);
     let place = 1;
     for(let standing of standings){
       standing.place = place++;
-      // console.log("Place: ".concat(String(place-1)));
-      // console.log(standing);
       await StandingsController.update(null,standing);
     }
   }
 
 }
 async function orderPlayersCategories(e, tournament, round) {
-  // console.log("orderPlayersCategories");
-  // console.log("tournament: ".concat(tournament.uuid));
-  // console.log("round: ".concat(round.uuid));
   for (let category of tournament.categories){
     let standings_request = await StandingsController.listFromCategory(null, tournament.uuid, category.uuid, round.uuid);
     if (standings_request.ok === 1) {
       let standings = standings_request.standings;
-      // console.log(standings);
-      // console.log("standings_request");
       standings.sort(sortFunction);
-      // console.log(standings);
       let place = 1;
       for (let standing of standings) {
-        // console.log("category_standing");
         standing.category_place = place++;
-        // console.log("Place: ".concat(String(place-1)));
-        // console.log(standing);
         await StandingsController.update(null, standing);
       }
     }

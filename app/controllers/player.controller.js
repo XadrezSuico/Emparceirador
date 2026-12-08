@@ -156,7 +156,6 @@ async function create(event, tournament_uuid, player){
                   not_registered: true
                 }
               }
-              console.log(i);
             }
           }
         }
@@ -187,12 +186,11 @@ async function create(event, tournament_uuid, player){
         categoryUuid: normalizeCategoryUuid(player.category_uuid),
         tournamentUuid: tournament_uuid,
       })
-      // console.log(resultadoCreate);
       need_export(resultadoCreate.uuid);
 
       return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
     } catch (error) {
-        console.log(error);
+        console.error(error);
         return { ok: 0, error: 1, message: errorMessage("Não foi possível salvar o jogador.", error) };
     }
 }
@@ -223,7 +221,6 @@ async function Import(event, tournament_uuid, player, is_import = false) {
                 not_registered: true
               }
             }
-            console.log(i);
           }
         }
       }
@@ -255,11 +252,10 @@ async function Import(event, tournament_uuid, player, is_import = false) {
       categoryUuid: normalizeCategoryUuid(player.category_uuid),
       tournamentUuid: tournament_uuid,
     })
-    // console.log(resultadoCreate);
 
     return { ok: 1, error: 0, data: { uuid: resultadoCreate.uuid } };
   } catch (error) {
-    console.log(error);
+    console.error(error);
     return { ok: 0, error: 1, message: errorMessage("Não foi possível importar o jogador.", error) };
   }
 }
@@ -274,7 +270,7 @@ async function listAll() {
     }
     return {ok:1,error:0,players:players_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -334,7 +330,7 @@ async function listFromTournament(event,tournament_uuid, orderings = []) {
 
     return { ok: 1, error: 0, players: await PlayerDTO.convertToExportList(players)};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -400,7 +396,6 @@ async function listFromTournamentByPoints(event,tournament_uuid, orderings = [])
     let groups_return = [];
     let i = [];
     for(let player of players){
-      // console.log(player)
       let standing = player.standings[0];
 
       let round_config;
@@ -424,7 +419,6 @@ async function listFromTournamentByPoints(event,tournament_uuid, orderings = [])
       }
 
       if(round_config.status){
-        // console.log(standing.points);
 
         if (!i[standing.points]) {
           i[standing.points] = 0;
@@ -449,7 +443,7 @@ async function listFromTournamentByPoints(event,tournament_uuid, orderings = [])
     }
     return {ok:1,error:0,group_points:groups_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
   return {ok:0,error:1,message:"Erro desconhecido"};
 }
@@ -464,7 +458,7 @@ async function get(e,uuid) {
     }
     return { ok: 0, error: 1, message: "Jogador não encontrado" }
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -518,12 +512,11 @@ async function update(e,player){
           uuid:player.uuid
         }
       })
-      // console.log(resultado);
       need_export(player.uuid);
 
       return {ok:1,error:0};
     } catch (error) {
-        console.log(error);
+        console.error(error);
         return { ok: 0, error: 1, message: errorMessage("Não foi possível salvar o jogador.", error) };
     }
 
@@ -542,7 +535,6 @@ async function getLastNumber(tournament_uuid){
 
 async function remove(e,uuid, is_delete_event = false) {
   try {
-    // console.log(uuid);
     let player = await Players.findByPk(uuid);
 
     if (player) {
@@ -562,7 +554,7 @@ async function remove(e,uuid, is_delete_event = false) {
     }
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -574,7 +566,7 @@ async function generateReport(e, tournament_uuid){
       return { ok: 1, error: 0 };
     }
   } catch(error) {
-    console.log(error);
+    console.error(error);
   }
   return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
 }
@@ -617,7 +609,7 @@ async function reorderPlayersSteps(e,tournament_uuid) {
     return {ok:0,error:1,message:""};
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 

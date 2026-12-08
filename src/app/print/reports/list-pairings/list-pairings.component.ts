@@ -37,7 +37,6 @@ export class ListPairingsComponent implements OnInit {
         this.round = round_request.round;
 
         let result_pairings = await this.electronService.ipcRenderer.invoke("controller.pairings.listByRound", this.round.uuid);
-        console.log(result_pairings)
         if(result_pairings.ok === 1){
           this.pairings = result_pairings.pairings;
         }

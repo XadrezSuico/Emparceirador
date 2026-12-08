@@ -45,8 +45,6 @@ async function create(e, event, is_import = false){
   try {
     await database.sync();
 
-    console.log("create event");
-    console.log(event);
 
     const resultadoCreate = await Events.create({
         name: event.name,
@@ -61,7 +59,7 @@ async function create(e, event, is_import = false){
 
     return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -69,7 +67,6 @@ async function Import(e, event) {
   try {
     await database.sync();
 
-    console.log(event);
 
     const resultadoCreate = await Events.create({
       uuid: (event.uuid) ? event.uuid : uuid(),
@@ -83,14 +80,13 @@ async function Import(e, event) {
 
     return { ok: 1, error: 0, data: { uuid: resultadoCreate.uuid } };
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
 async function createExample(){
   try {
         const resultado = await database.sync();
-        // console.log(resultado);
 
         const resultadoCreate = await Events.create({
             uuid: '6bcf27ea-7cf9-493b-b71a-f544d98607d0',
@@ -100,9 +96,8 @@ async function createExample(){
             time_control: 'RPD',
             place: 'Local',
         })
-        // console.log(resultadoCreate);
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 }
 
@@ -126,7 +121,7 @@ async function listAll() {
     }
     return {ok:1,error:0,events:events_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -152,7 +147,7 @@ async function get(e,uuid) {
       return { ok: 0, error: 1, message: "Evento não encontrado", not_found: true };
     }
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
   return { ok: 0, error: 1, message: "Erro ainda desconhecido", not_found: false };
 }
@@ -172,12 +167,11 @@ async function update(e,event){
           uuid:event.uuid
         }
       })
-    // console.log(resultado);
 
       ipcMain.emit("controller.import-export.export_event", event.uuid);
       return {ok:1,error:0};
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 
 }
@@ -193,6 +187,6 @@ async function remove(e,uuid) {
     }
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }

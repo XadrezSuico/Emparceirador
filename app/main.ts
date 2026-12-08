@@ -66,15 +66,12 @@ function createWindow(): BrowserWindow {
   win = new BrowserWindow(browser_window_opts);
 
   if (serve) {
-    console.log("serve: yes")
     const debug = require('electron-debug');
     debug();
 
     require('electron-reloader')(module);
     win.loadURL(appUrl());
   } else {
-    console.log("serve: no")
-    console.log(appUrl());
     win.loadURL(appUrl());
   }
 
@@ -132,7 +129,7 @@ function createPdfWindow(): BrowserWindow {
   //         console.log(`Wrote PDF successfully to ${pdfPath}`)
   //       })
   //     }).catch(error => {
-  //       console.log(`Failed to write PDF to ${pdfPath}: `, error)
+  //       console.error(`Failed to write PDF to ${pdfPath}: `, error)
   //     })
   //   }, 500);
   // })
@@ -148,7 +145,6 @@ function createShowPdfWindow() {
 
 async function generateAndOpenPdf(angular_path){
   const pdf_url_angular = appUrl("?elec_route=".concat(angular_path));
-  console.log(pdf_url_angular);
 
   await pdf_window.loadURL(pdf_url_angular); //give the file link you want to display
 
@@ -174,9 +170,8 @@ async function generateAndOpenPdf(angular_path){
   try {
     const data = await pdf_window.webContents.printToPDF(options);
     await fs.promises.writeFile(pdfPath, data);
-    console.log(`Wrote PDF successfully to ${pdfPath}`);
   } catch (error) {
-    console.log(`Failed to write PDF to ${pdfPath}: `, error);
+    console.error(`Failed to write PDF to ${pdfPath}: `, error);
     return;
   }
 
@@ -218,8 +213,8 @@ try {
         const applied = await runMigrations(database)
         if (applied.length > 0) console.log("Migrações aplicadas: ".concat(applied.join(", ")))
       } catch (error) {
-        console.log("Erro ao migrar o banco de dados:")
-        console.log(error)
+        console.error("Erro ao migrar o banco de dados:")
+        console.error(error)
       }
 
       ipcMain.on('set-title', setTitle)

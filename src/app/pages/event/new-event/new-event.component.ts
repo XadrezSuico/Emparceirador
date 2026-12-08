@@ -41,9 +41,7 @@ export class NewEventComponent implements OnInit {
     this.electronService.ipcRenderer.send("set-title", "Novo Evento");
 
     this.electronService.ipcRenderer.on("controllers.events.created",(_event,value) => {
-      console.log(value);
       if(value.ok === 1){
-        console.log("/event/".concat(value.data.uuid).concat("/dashboard"));
         setTimeout(()=>{
           this.router.navigate(["/?elec_route=event/".concat(value.data.uuid).concat("/dashboard")]);
         },500);
@@ -62,7 +60,6 @@ export class NewEventComponent implements OnInit {
   async save(){
     if(this.xadrezsuico.file_path){
       let retorno = await this.electronService.ipcRenderer.invoke("controller.events.create", this.xadrezsuico);
-      console.log(retorno);
 
       if(retorno.ok === 1){
         Swal.fire({

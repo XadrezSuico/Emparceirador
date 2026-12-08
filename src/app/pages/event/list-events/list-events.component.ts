@@ -20,7 +20,6 @@ export class ListEventsComponent implements OnInit {
   ) {
 
     // this.electronService.ipcRenderer.on("controllers.events.imported",(_event,value) => {
-    //   console.log(value);
 
     //   this.zone.run(() => {
     //     this.getEvents();
@@ -86,7 +85,6 @@ export class ListEventsComponent implements OnInit {
     if(retorno.ok === 1){
       this.events = retorno.events;
     }
-    console.log(retorno);
   }
 
   async openDeleteDialog(event){
@@ -136,7 +134,6 @@ export class ListEventsComponent implements OnInit {
         confirmButtonText: 'Fechar'
       });
     }
-    console.log(retorno);
   }
 
 }

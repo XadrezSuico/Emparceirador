@@ -40,7 +40,6 @@ export class TournamentsComponent implements OnInit, AfterViewInit {
     if(retorno.ok === 1){
       this.tournaments = retorno.tournaments;
     }
-    console.log(retorno);
   }
 
   async onNewTournament(event:string){
@@ -50,7 +49,6 @@ export class TournamentsComponent implements OnInit, AfterViewInit {
     }else{
       alert("error");
     }
-    console.log(retorno);
   }
 
 }

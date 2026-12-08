@@ -24,7 +24,6 @@ export class EventNavComponent implements OnInit {
     ) {
 
     this.electronService.ipcRenderer.on("controllers.events.imported",(_event,value) => {
-      console.log(value);
 
       this.zone.run(() => {
         this.event_imported_emitter.emit();

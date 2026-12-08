@@ -68,7 +68,7 @@ async function create(event, standing){
         })
         return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 }
 
@@ -95,7 +95,7 @@ async function listAll() {
     }
     return {ok:1,error:0,standings:standings_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 async function listFromTournament(e,tournament_uuid) {
@@ -128,7 +128,7 @@ async function listFromTournament(e,tournament_uuid) {
     }
     return {ok:1,error:0,standings:standings_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -163,7 +163,7 @@ async function listFromPlayer(e,tournament_uuid,player_uuid) {
     }
     return {ok:1,error:0,standings:standings_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -196,11 +196,10 @@ async function listFromRound(e,tournament_uuid,round_uuid) {
         }
       ]
     });
-    // console.log(standings);
     return { ok: 1, error: 0, standings: await StandingDTO.convertToExportList(standings) };
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -214,7 +213,7 @@ async function listFromRoundNumber(e, tournament_uuid, round_number) {
     }
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 async function listFromCategory(e,tournament_uuid,category_uuid=null,round_uuid=null) {
@@ -254,7 +253,7 @@ async function listFromCategory(e,tournament_uuid,category_uuid=null,round_uuid=
     });
     return { ok: 1, error: 0, standings: await StandingDTO.convertToExportList(standings) };
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 async function listFromCategoryAndRoundNumber(e, tournament_uuid, category_uuid, round_number) {
@@ -267,7 +266,7 @@ async function listFromCategoryAndRoundNumber(e, tournament_uuid, category_uuid,
     }
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
@@ -289,7 +288,7 @@ async function get(e,uuid) {
 
     return {ok:1,error:0,standing:standing_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -309,7 +308,7 @@ async function getFromPlayerAndRound(e, tournament_uuid, round_uuid, player_uuid
     return {ok:0,error:1,message:"Classificação não encontrada"};
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
@@ -327,10 +326,9 @@ async function update(e,standing){
           uuid:standing.uuid
         }
       })
-      // console.log(resultado);
       return {ok:1,error:0};
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 
 }
@@ -350,7 +348,7 @@ async function remove(e,uuid) {
     }
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 async function removeByRound(e, round_uuid) {
@@ -363,7 +361,7 @@ async function removeByRound(e, round_uuid) {
     return { ok: 1, error: 0 };
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 async function removeByTournament(e, tournament_uuid) {
@@ -376,7 +374,7 @@ async function removeByTournament(e, tournament_uuid) {
     return { ok: 1, error: 0 };
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
@@ -396,7 +394,7 @@ async function generateReport(e, tournament_uuid, round_number, category_uuid) {
       return tournament_request;
     }
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
   return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
 }

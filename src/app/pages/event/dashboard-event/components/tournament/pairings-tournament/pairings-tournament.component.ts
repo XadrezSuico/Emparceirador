@@ -64,8 +64,6 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
 
   }
   ngOnChanges(changes: SimpleChanges): void {
-    console.log("changed");
-    console.log(changes);
     this.statusSelectedRound();
 
     this.getPairings();
@@ -75,8 +73,6 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
     this.is_requesting_emmiter.emit(true);
     try {
       let  retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.generateRound", this.tournament_uuid);
-      console.log("generateRound")
-      console.log(retorno)
       if(retorno && retorno.ok === 1){
         this.new_round_emitter.emit(retorno.data.uuid);
 
@@ -103,7 +99,7 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
         });
       }
     } catch (error) {
-      console.log(error);
+      console.error(error);
       Swal.fire({
           title: 'Erro!',
           text: 'Erro inesperado ao emparceirar a rodada.',
@@ -238,7 +234,6 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
           }
         }else{
           let  retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.canGenerateNewRound", this.tournament_uuid);
-          console.log(retorno);
           if(retorno.ok){
             if(retorno.result){
               this.selected_round_status = {
@@ -288,15 +283,12 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
   async getPairings(){
     this.row_selected = -1;
     this.pairings = [];
-    console.log("Round Selected: ".concat(String(this.selected_round_number)));
 
     if(this.selected_round_number > 0){
       let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.getByNumber", this.tournament_uuid, this.selected_round_number);
-      console.log(retorno)
       if(retorno.ok === 1){
         let round = retorno.round;
         let result_pairings = await this.electronService.ipcRenderer.invoke("controller.pairings.listByRound", round.uuid);
-        console.log(result_pairings)
         if(result_pairings.ok === 1){
           this.pairings = result_pairings.pairings;
 
@@ -534,9 +526,7 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
   async printReport() {
     this.is_requesting_emmiter.emit(true);
 
-    let retorno = await this.electronService.ipcRenderer.invoke("controller.pairings.generateReport", this.tournament_uuid, this.selected_round_number);
-      if(retorno.ok){
-    }
+    await this.electronService.ipcRenderer.invoke("controller.pairings.generateReport", this.tournament_uuid, this.selected_round_number);
 
     this.is_requesting_emmiter.emit(false);
   }

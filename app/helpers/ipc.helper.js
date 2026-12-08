@@ -8,8 +8,8 @@
 const UNEXPECTED_MESSAGE = "Erro inesperado. Tente novamente; se o problema continuar, verifique o log da aplicação.";
 
 function errorResult(channel, error) {
-  console.log("[IPC] Erro em ".concat(channel).concat(":"));
-  console.log(error);
+  console.error("[IPC] Erro em ".concat(channel).concat(":"));
+  console.error(error);
   return {
     ok: 0,
     error: 1,
@@ -23,7 +23,7 @@ function safeHandler(channel, handler, allow_empty = false) {
       const result = await handler(...args);
       if ((result === undefined || result === null) && !allow_empty) {
         // Os controllers só retornam undefined quando caem num catch que apenas loga.
-        console.log("[IPC] ".concat(channel).concat(" retornou vazio."));
+        console.warn("[IPC] ".concat(channel).concat(" retornou vazio."));
         return { ok: 0, error: 1, message: UNEXPECTED_MESSAGE };
       }
       return result;

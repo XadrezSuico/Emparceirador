@@ -96,7 +96,6 @@ export class PlayersTournamentComponent implements OnInit {
     if(retorno.ok){
       this.categories = retorno.categories;
 
-      console.log(this.categories);
     }
   }
 
@@ -150,7 +149,7 @@ export class PlayersTournamentComponent implements OnInit {
         retorno = await this.electronService.ipcRenderer.invoke("controller.players.update", this.player);
       }
     } catch (error) {
-      console.log(error);
+      console.error(error);
       retorno = null;
     }
 
@@ -227,7 +226,6 @@ export class PlayersTournamentComponent implements OnInit {
       if(!this.player.rounds_out){
         this.player.rounds_out = [];
       }
-      console.log(String(this.player.rounds_out[round_number].status));
       if(this.player.rounds_out[round_number]){
         this.player.rounds_out[round_number].status = !this.player.rounds_out[round_number].status;
       }else{
@@ -236,8 +234,6 @@ export class PlayersTournamentComponent implements OnInit {
           points: 0
         };
       }
-      console.log(this.player.rounds_out[round_number]);
-      console.log(this.player.rounds_out);
       return true;
     }
   }
@@ -246,7 +242,6 @@ export class PlayersTournamentComponent implements OnInit {
       if(!this.player.rounds_out){
         this.player.rounds_out = [];
       }
-      console.log(String(this.player.rounds_out[round_number].points));
       if(this.player.rounds_out[round_number]){
         this.player.rounds_out[round_number].points = value;
       }else{
@@ -255,8 +250,6 @@ export class PlayersTournamentComponent implements OnInit {
           points: value
         };
       }
-      console.log(this.player.rounds_out[round_number]);
-      console.log(this.player.rounds_out);
       return true;
     }
   }
@@ -265,10 +258,7 @@ export class PlayersTournamentComponent implements OnInit {
   async updateStandings(){
     let first_round_request = await this.electronService.ipcRenderer.invoke("controller.rounds.getByNumber",this.tournament.uuid,1);
     if(first_round_request.ok === 1){
-      let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
-      if(retorno.ok === 1){
-        console.log("Standings updated");
-      }
+      await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
     }
   }
 
@@ -354,9 +344,7 @@ export class PlayersTournamentComponent implements OnInit {
   async printReport() {
     this.is_requesting_emmiter.emit(true);
 
-    let retorno = await this.electronService.ipcRenderer.invoke("controller.players.generateReport", this.tournament_uuid);
-    if(retorno.ok){
-    }
+    await this.electronService.ipcRenderer.invoke("controller.players.generateReport", this.tournament_uuid);
 
     this.is_requesting_emmiter.emit(false);
   }

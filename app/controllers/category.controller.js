@@ -48,7 +48,7 @@ async function ensureDefaultCategory(e, tournament_uuid) {
     }
     return { ok: 1, error: 0, created: false };
   } catch (error) {
-    console.log(error);
+    console.error(error);
     return { ok: 0, error: 1, message: "Não foi possível verificar as categorias do torneio." };
   }
 }
@@ -73,12 +73,11 @@ async function create(event, tournament_uuid, category, is_import = false){
 
         tournamentUuid: tournament_uuid,
       })
-      // console.log(resultadoCreate);
 
       need_export(resultadoCreate.uuid);
       return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 }
 
@@ -91,11 +90,10 @@ async function Import(event, tournament_uuid, category) {
 
       tournamentUuid: tournament_uuid,
     })
-    // console.log(resultadoCreate);
 
     return { ok: 1, error: 0, data: { uuid: resultadoCreate.uuid } };
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
@@ -117,7 +115,7 @@ async function listAll() {
     }
     return {ok:1,error:0,categories:categories_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -143,7 +141,7 @@ async function listFromTournament(event,tournament_uuid) {
     }
     return {ok:1,error:0,categories:categories_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -165,7 +163,7 @@ async function get(e,uuid) {
     }
     return { ok: 0, error: 1, message: "Categoria não encontrada" }
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -182,11 +180,10 @@ async function update(e,category){
           uuid:category.uuid
         }
       })
-      // console.log(resultado);
       need_export(category.uuid);
       return {ok:1,error:0};
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 
 }
@@ -221,6 +218,6 @@ async function remove(e, uuid, is_delete_event = false) {
     }
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }

@@ -17,22 +17,11 @@ export class AppComponent {
     private router: Router
   ) {
     this.translate.setDefaultLang('en');
-    console.log('APP_CONFIG', APP_CONFIG);
 
     this.route.queryParams
       .subscribe(params => {
-        console.log(params); // { order: "popular" }
         if(params.elec_route) this.router.navigate([params.elec_route]);
       }
     );
-
-    if (electronService.isElectron) {
-      console.log(process.env);
-      console.log('Run in electron');
-      console.log('Electron ipcRenderer', this.electronService.ipcRenderer);
-      console.log('NodeJS childProcess', this.electronService.childProcess);
-    } else {
-      console.log('Run in browser');
-    }
   }
 }

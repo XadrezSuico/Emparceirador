@@ -31,7 +31,6 @@ module.exports.convertToExportList = async (tournaments) => {
     tournaments_export[i++] = await this.convertToExport(tournament);
   }
 
-  // console.log(tournaments_export);
 
   return tournaments_export;
 }

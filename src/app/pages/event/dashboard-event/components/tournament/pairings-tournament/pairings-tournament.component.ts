@@ -73,20 +73,20 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
 
   async generateRound(){
     this.is_requesting_emmiter.emit(true);
-    let  retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.generateRound", this.tournament_uuid);
-    console.log("generateRound")
-    console.log(retorno)
-    if(retorno.ok){
-      this.new_round_emitter.emit(retorno.data.uuid);
+    try {
+      let  retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.generateRound", this.tournament_uuid);
+      console.log("generateRound")
+      console.log(retorno)
+      if(retorno && retorno.ok === 1){
+        this.new_round_emitter.emit(retorno.data.uuid);
 
-      this.last_round_number = retorno.data.number;
+        this.last_round_number = retorno.data.number;
 
-      await this.getPairings();
+        await this.getPairings();
 
-      if(this.tournament.tournament_type === TournamentType.SWISS){
         Swal.fire({
           title: 'Sucesso!',
-          text: 'Rodada emparceirada com sucesso!',
+          text: (this.tournament.tournament_type === TournamentType.SWISS) ? 'Rodada emparceirada com sucesso!' : 'Torneio emparceirado com sucesso!',
           icon: 'success',
           confirmButtonText: 'Fechar',
           toast: true,
@@ -96,26 +96,24 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
         });
       }else{
         Swal.fire({
-          title: 'Sucesso!',
-          text: 'Torneio emparceirado com sucesso!',
-          icon: 'success',
-          confirmButtonText: 'Fechar',
-          toast: true,
-          position: 'top-right',
-          timer: 3000,
-          timerProgressBar: true,
+            title: 'Erro!',
+            text: (retorno && retorno.message) ? retorno.message : 'Não foi possível emparceirar a rodada.',
+            icon: 'error',
+            confirmButtonText: 'Fechar'
         });
       }
-    }else{
+    } catch (error) {
+      console.log(error);
       Swal.fire({
           title: 'Erro!',
-          text: retorno.message,
+          text: 'Erro inesperado ao emparceirar a rodada.',
           icon: 'error',
           confirmButtonText: 'Fechar'
       });
+    } finally {
+      // Sem o finally, qualquer exceção deixava a tela carregando para sempre.
+      this.is_requesting_emmiter.emit(false);
     }
-
-    this.is_requesting_emmiter.emit(false);
   }
 
   showUnpairRoundModal(){

@@ -456,6 +456,13 @@ export class DashboardTournamentComponent implements OnInit {
     return "-";
   }
 
+  getTiebreakDescription(tiebreak_id){
+    if(this.tiebreaks_by_id[tiebreak_id])
+    return this.tiebreaks_by_id[tiebreak_id].description;
+
+    return "";
+  }
+
   async getTiebreaks(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.tiebreaks.get");
     console.log(retorno);

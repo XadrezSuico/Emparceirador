@@ -286,22 +286,38 @@ async function getRoundsCount(e,tournament_uuid) {
 }
 
 async function generateRound(e,tournament_uuid){
-  // console.log("generateRound");
-  let retorno_tournament = await TournamentsController.get(e,tournament_uuid);
-  if(retorno_tournament.ok === 1){
+  // Qualquer exceção aqui fazia o ipcRenderer.invoke rejeitar e a tela ficava
+  // carregando para sempre. Sempre devolvemos {ok, message}.
+  try {
+    let retorno_tournament = await TournamentsController.get(e,tournament_uuid);
+    if(!retorno_tournament || retorno_tournament.ok !== 1){
+      return { ok: 0, error: 1, message: (retorno_tournament && retorno_tournament.message) ? retorno_tournament.message : "Torneio não encontrado." };
+    }
     let tournament = retorno_tournament.tournament;
 
     let retorno_players = await PlayersController.listFromTournament(e,tournament_uuid);
-    if(retorno_players.ok === 1){
-      if(retorno_players.players.length > 1){
-        switch(tournament.tournament_type){
-          case "SWISS":
-            return await generateRoundSwiss(tournament);
-          case "SCHURING":
-            return await generateSchuringTournament(tournament);
-        }
-      }
+    if(!retorno_players || retorno_players.ok !== 1){
+      return { ok: 0, error: 1, message: "Não foi possível carregar os jogadores do torneio." };
     }
+    if(retorno_players.players.length < 2){
+      return { ok: 0, error: 1, message: "É necessário ter pelo menos 2 jogadores cadastrados para emparceirar." };
+    }
+
+    let retorno;
+    switch(tournament.tournament_type){
+      case "SWISS":
+        retorno = await generateRoundSwiss(tournament);
+        break;
+      case "SCHURING":
+        retorno = await generateSchuringTournament(tournament);
+        break;
+      default:
+        return { ok: 0, error: 1, message: "Tipo de torneio não suportado para emparceiramento." };
+    }
+    return (retorno) ? retorno : { ok: 0, error: 1, message: "Não foi possível emparceirar a rodada." };
+  } catch (error) {
+    console.log(error);
+    return { ok: 0, error: 1, message: "Erro ao emparceirar a rodada: ".concat((error && error.message) ? error.message : String(error)) };
   }
 }
 
@@ -370,13 +386,13 @@ async function generateRoundSwiss(tournament){
       // console.log(tournament);
       let last_round = await getLastRound(null,tournament.uuid);
 
-      await updateStandings(null,last_round.round.uuid);
-
       // console.log(last_round)
 
-      if(last_round.ok === 1){
+      if(last_round && last_round.ok === 1){
+        await updateStandings(null,last_round.round.uuid);
+
         if(tournament.rounds_number > last_round.round.number){
-          return generateAnotherRoundSwiss(tournament, last_round);
+          return await generateAnotherRoundSwiss(tournament, last_round);
         }else{
           return {ok:0,error:1,message:"O torneio conforme configuração não permite novas rodadas."};
         }
@@ -384,7 +400,7 @@ async function generateRoundSwiss(tournament){
         return {ok:0,error:1,message:"Houve um problema na requisição de geração de nova rodada."};
       }
     }else{
-      return generateFirstRoundSwiss(tournament);
+      return await generateFirstRoundSwiss(tournament);
     }
   }
   return {ok:0,error:1,message:"Erro desconhecido"};
@@ -478,6 +494,7 @@ async function generateFirstRoundSwiss(tournament){
 
     return saveSwissPairings(tournament,1,pairings);
   }
+  return { ok: 0, error: 1, message: "Não foi possível carregar os jogadores do torneio." };
 }
 
 
@@ -671,235 +688,212 @@ async function generateFirstRoundSwiss(tournament){
 //   }
 // }
 
-async function generateAnotherRoundSwiss(tournament, last_round, is_final = false) {
-  let players = await PlayersController.listFromTournament(tournament.eventUuid, tournament.uuid);
+async function generateAnotherRoundSwiss(tournament, last_round) {
+  const round_number = last_round.round.number + 1;
 
-  if(players.error){
-    return { ok: 0, error: 1, message: players.message };
+  let players = await PlayersController.listFromTournament(null, tournament.uuid);
+  if (!players || players.ok !== 1) {
+    return { ok: 0, error: 1, message: (players && players.message) ? players.message : "Não foi possível carregar os jogadores do torneio." };
   }
 
+  // A biblioteca identifica os jogadores por "id". Antes era usado o número
+  // inicial, que pode estar repetido (ex.: após excluir um jogador), o que
+  // gerava jogador emparceirado contra ele mesmo. Usamos um id interno único.
   let players_to_send = [];
-  let players_out = []
-
-  let scores = []
+  let players_out = [];
+  let id_by_uuid = {};
 
   for (let player of players.players) {
-    console.log("player");
-    console.log(player);
-    let player_in = true;
-    if (player.rounds_out[last_round.round.number + 1]) {
-      if (!player.rounds_out[last_round.round.number + 1].status) {
-        console.log("player out");
-        players_out[players_out.length] = player
-        player_in = false;
-      }
+    let round_config = (player.rounds_out) ? player.rounds_out[round_number] : null;
+    if (round_config && !round_config.status) {
+      players_out.push(player);
+      continue;
     }
-    if (player_in){
-      console.log("player in");
-      let player_to_send = {
-        id: player.start_number,
-        player: player,
-        score: 0,
-        pairedUpDown: true,
-        receivedBye: false,
-        avoid: [],
-        colors: []
+    let id = players_to_send.length + 1;
+    id_by_uuid[player.uuid] = id;
+    players_to_send.push({
+      id: id,
+      player: player,
+      score: 0,
+      pairedUpDown: true,
+      receivedBye: false,
+      avoid: [],
+      colors: []
+    });
+  }
+
+  if (players_to_send.length < 2) {
+    return { ok: 0, error: 1, message: "Não há jogadores suficientes ativos para emparceirar a rodada ".concat(String(round_number)).concat(".") };
+  }
+
+  let scores = [];
+  for (let player_to_send of players_to_send) {
+    let pairings = await PairingsController.listPlayerPairings(null, tournament.uuid, player_to_send.player.uuid);
+    if (!pairings || pairings.ok !== 1) {
+      return { ok: 0, error: 1, message: (pairings && pairings.message) ? pairings.message : "Não foi possível carregar os emparceiramentos anteriores." };
+    }
+
+    player_to_send.score = pairings.points * 2;
+    if (!scores.includes(player_to_send.score)) {
+      scores.push(player_to_send.score);
+    }
+
+    for (let player_pairing of pairings.player_pairings) {
+      if (!player_pairing) continue;
+
+      if (player_pairing.pairing.is_bye || !player_pairing.pairing.player_b_uuid) {
+        player_to_send.receivedBye = true;
+        continue;
       }
 
-      let pairings = await PairingsController.listPlayerPairings(tournament.eventUuid, tournament.uuid, player.uuid)
-
-      if (pairings.error) {
-        return { ok: 0, error: 1, message: pairings.message };
+      let opponent_uuid = (player_pairing.place === "a") ? player_pairing.pairing.player_b_uuid : player_pairing.pairing.player_a_uuid;
+      let opponent_id = id_by_uuid[opponent_uuid];
+      if (opponent_id && !player_to_send.avoid.includes(opponent_id)) {
+        player_to_send.avoid.push(opponent_id);
       }
-
-      // Set the points
-      player_to_send.score = pairings.points*2;
-
-      if (!scores.includes(player_to_send.score)){
-        scores[scores.length] = player_to_send.score;
-      }
-
-      let colors = [];
-      console.log("pairings");
-      console.log(pairings);
-      for (let pairing of pairings.player_pairings){
-        if(pairing){
-          console.log("pairing");
-          console.log(pairing);
-          if (!pairing.pairing.is_bye) {
-            console.log("place");
-            console.log(pairing.place);
-            if (pairing.place === "a") {
-              player_to_send.avoid[player_to_send.avoid.length] = pairing.pairing.player_b.start_number;
-
-              colors[colors.length] = "w";
-            } else {
-              player_to_send.avoid[player_to_send.avoid.length] = pairing.pairing.player_a.start_number;
-
-              colors[colors.length] = "b";
-            }
-          } else {
-            player_to_send.receivedBye = true;
-          }
-        }
-      }
-
-      // if(colors[colors.length - 1] === colors[colors.length - 2] && !is_final){
-      //   if (colors[colors.length - 1] == "w"){
-      //     player_to_send.colors[player_to_send.colors.length] = "b";
-      //   }else{
-      //     player_to_send.colors[player_to_send.colors.length] = "w";
-      //   }
-      // }else{
-      //   player_to_send.colors = ["w","b"];
-      // }
-
-      player_to_send.colors = colors
-
-      players_to_send[players_to_send.length] = player_to_send
-
+      player_to_send.colors.push((player_pairing.place === "a") ? "w" : "b");
     }
   }
 
-  if (players_to_send.length === 0) {
-    return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
+  // Ordenação numérica (sort() sem comparador ordena como texto: 10 < 2).
+  scores.sort((a, b) => a - b);
+
+  let Swiss;
+  try {
+    ({ Swiss } = await import('tournament-pairings'));
+  } catch (error) {
+    console.log(error);
+    return { ok: 0, error: 1, message: "Não foi possível carregar a biblioteca de emparceiramento suíço." };
   }
 
-  scores.sort();
-
-  for(let i = 0; i < players_to_send.length; i++){
-    let player = players_to_send[i];
-
-    let index = scores.indexOf(player.score);
-
-    if(index >= 0){
-      let last_index = 0;
-      let next_index = scores.length - 1;
-
-      if (index > 0) {
-        last_index = index - 1;
+  // 1ª tentativa: só permite enfrentar grupos de pontuação adjacentes.
+  // 2ª tentativa: sem essa restrição (apenas evita revanches). A restrição
+  // podia deixar um jogador sem nenhum adversário possível e a biblioteca
+  // lançava exceção, travando a tela.
+  let swiss_return = null;
+  for (let restrict_score_groups of [true, false]) {
+    let input = buildSwissInput(players_to_send, scores, restrict_score_groups);
+    try {
+      let result = Swiss(input, round_number, false, true);
+      if (isValidSwissResult(result, players_to_send.length)) {
+        swiss_return = result;
+        break;
       }
-      if (index < scores.length - 1) {
-        next_index = index + 1;
-      }
-
-      let able_scores = [
-        scores[last_index],
-        scores[index],
-        scores[next_index],
-      ]
-
-      console.log("able_scores")
-      console.log(able_scores)
-
-      for(let player_to_send of players_to_send){
-        if (player_to_send.id != player.id) {
-          console.log(`${player.id}[${player.score}] - ${player_to_send.id}[${player_to_send.score}]`);
-          if (!able_scores.includes(player_to_send.score)){
-            if (!player.avoid.includes(player_to_send.id)) {
-              console.log(`${player.id} - ${player_to_send.id} - avoided`);
-              player.avoid[player.avoid.length] = player_to_send.id
-            }
-          }
-        }
-      }
+      console.log("Swiss: resultado inválido (restrict_score_groups=".concat(String(restrict_score_groups)).concat(")"));
+      console.log(result);
+    } catch (error) {
+      console.log("Swiss: erro (restrict_score_groups=".concat(String(restrict_score_groups)).concat(")"));
+      console.log(error);
     }
-
-    players_to_send[i] = player;
   }
 
-  let { Swiss } = await import('tournament-pairings');
+  if (!swiss_return) {
+    return {
+      ok: 0,
+      error: 1,
+      message: "Não foi possível gerar um emparceiramento válido para a rodada ".concat(String(round_number))
+        .concat(": não há adversários disponíveis que ainda não tenham se enfrentado. Verifique se o número de rodadas é compatível com a quantidade de jogadores.")
+    };
+  }
 
-  console.log("players_to_send")
-  console.log(players_to_send)
-
-  let swiss_return = Swiss(players_to_send, last_round.round.number+1, false, true);
-
-
-
-  console.log("swiss_return");
-  console.log(swiss_return);
-
-  // return { ok: 0, error: 1, message: "Erro ainda desconhecidoooo" };
-
-  if(swiss_return.length === 0){
-    return { ok: 0, error: 1, message: "Erro ainda desconhecidoooo" };
+  let player_by_id = {};
+  for (let player_to_send of players_to_send) {
+    player_by_id[player_to_send.id] = player_to_send;
   }
 
   let group_pairings = [];
-  for(let pairing_generated of swiss_return){
-    let round_pairing = [null,null]
+  let bye_pairings = [];
+  for (let pairing_generated of swiss_return) {
+    let player_a = player_by_id[pairing_generated.player1];
+    let player_b = (pairing_generated.player2 !== null && pairing_generated.player2 !== undefined) ? player_by_id[pairing_generated.player2] : null;
 
-    let points = 0;
-    for(let player_to_send of players_to_send){
-      if (player_to_send.id === pairing_generated.player1){
-        round_pairing[0] = player_to_send.player;
-        points = points + player_to_send.score;
-      } else if (player_to_send.id === pairing_generated.player2) {
-        round_pairing[1] = player_to_send.player;
-        points = points + player_to_send.score;
-      }
+    if (!player_b) {
+      bye_pairings.push([player_a.player, null]);
+      continue;
     }
 
-    // points = points*2
-
-    if(!group_pairings[points]){
-      group_pairings[points] = []
+    let points = player_a.score + player_b.score;
+    if (!group_pairings[points]) {
+      group_pairings[points] = [];
     }
-
-    group_pairings[points][group_pairings[points].length] = round_pairing;
+    group_pairings[points].push([player_a.player, player_b.player]);
   }
-  console.log("group_pairings");
-  console.log(group_pairings);
-  console.log("scores");
-  console.log(scores);
-  console.log("scores");
-  console.log(scores.sort());
-  console.log("scores");
-  console.log(scores);
-
-
-
 
   let round_pairings = [];
-
-  for(let group_pairing of group_pairings){
-    if (group_pairing){
-      for(let pairing of group_pairing){
-        round_pairings[round_pairings.length] = pairing
+  for (let group_pairing of group_pairings) {
+    if (group_pairing) {
+      for (let pairing of group_pairing) {
+        round_pairings.push(pairing);
       }
     }
   }
 
-  round_pairings = round_pairings.reverse()
+  // Mesas com mais pontos primeiro; bye e ausentes no final.
+  round_pairings = round_pairings.reverse();
 
-  let count_byes = 0;
-
-  for (let pairing of round_pairings){
-    if (pairing[1] == null){
-      count_byes++;
-    }
-
-    if(count_byes > 1){
-      return { ok: 0, error: 1, message: "O torneio não possui mais rodadas possíveis, encerrando na última rodada realizada." };
-    }
+  for (let bye_pairing of bye_pairings) {
+    round_pairings.push(bye_pairing);
   }
 
-  for(let pairing_out of players_out){
-    console.log("pairing out")
-    let round_pairing = [pairing_out,null,true];
-
-    round_pairings[round_pairings.length] = round_pairing;
+  for (let pairing_out of players_out) {
+    round_pairings.push([pairing_out, null, true]);
   }
 
-  // console.log("round_pairings")
-  // console.log(round_pairings)
+  return saveSwissPairings(tournament, round_number, round_pairings);
+}
 
+function buildSwissInput(players_to_send, scores, restrict_score_groups) {
+  return players_to_send.map((player) => {
+    let avoid = [...player.avoid];
 
-  // console.log("generateAnotherRoundSwiss - players");
-  // console.log(players);
+    if (restrict_score_groups) {
+      let index = scores.indexOf(player.score);
+      let able_scores = [
+        scores[Math.max(index - 1, 0)],
+        scores[index],
+        scores[Math.min(index + 1, scores.length - 1)],
+      ];
+      for (let other of players_to_send) {
+        if (other.id !== player.id && !able_scores.includes(other.score) && !avoid.includes(other.id)) {
+          avoid.push(other.id);
+        }
+      }
+    }
 
-  return saveSwissPairings(tournament, last_round.round.number+1, round_pairings);
+    // Cópia: a biblioteca altera os objetos recebidos.
+    return {
+      id: player.id,
+      score: player.score,
+      pairedUpDown: player.pairedUpDown,
+      receivedBye: player.receivedBye,
+      avoid: avoid,
+      colors: [...player.colors]
+    };
+  });
+}
+
+function isValidSwissResult(result, players_count) {
+  if (!Array.isArray(result) || result.length === 0) {
+    return false;
+  }
+  let seen = new Set();
+  let byes = 0;
+  for (let match of result) {
+    if (match.player1 === null || match.player1 === undefined || seen.has(match.player1)) {
+      return false;
+    }
+    seen.add(match.player1);
+
+    if (match.player2 === null || match.player2 === undefined) {
+      byes++;
+      continue;
+    }
+    if (match.player2 === match.player1 || seen.has(match.player2)) {
+      return false;
+    }
+    seen.add(match.player2);
+  }
+  return seen.size === players_count && byes === players_count % 2;
 }
 
 /**

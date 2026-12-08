@@ -101,8 +101,8 @@ export class PlayersTournamentComponent implements OnInit {
   async get(content,uuid){
     let  retorno = await this.electronService.ipcRenderer.invoke("controller.players.get", uuid);
     if(retorno.ok){
-      this.player = retorno.player;
       this.player = JSON.parse(JSON.stringify(retorno.player));
+      this.player_from = JSON.parse(JSON.stringify(retorno.player));
 
       this.open(content);
     }
@@ -137,45 +137,46 @@ export class PlayersTournamentComponent implements OnInit {
 	}
 
   async save(){
+    let is_new = !this.player.uuid;
     let retorno;
-    if(this.player.uuid){
-      retorno = await this.electronService.ipcRenderer.invoke("controller.players.update", this.player);
-
-      if(retorno.ok === 1){
-        Swal.fire({
-          title: 'Sucesso!',
-          text: 'Jogador editado com sucesso!',
-          icon: 'success',
-          confirmButtonText: 'Fechar',
-          toast: true,
-          position: 'top-right',
-          timer: 3000,
-          timerProgressBar: true,
-        });
-
-        if(this.player.category_uuid !== this.player_from.category_uuid){
-          this.updateStandings();
-        }
+    try {
+      if(is_new){
+        retorno = await this.electronService.ipcRenderer.invoke("controller.players.create", this.tournament_uuid, this.player);
+      }else{
+        retorno = await this.electronService.ipcRenderer.invoke("controller.players.update", this.player);
       }
-    }else{
-      retorno = await this.electronService.ipcRenderer.invoke("controller.players.create", this.tournament_uuid, this.player);
+    } catch (error) {
+      console.log(error);
+      retorno = null;
+    }
 
-
+    if(!retorno || retorno.ok !== 1){
       Swal.fire({
-        title: 'Sucesso!',
-        text: 'Jogador inserido com sucesso!',
-        icon: 'success',
-        confirmButtonText: 'Fechar',
-        toast: true,
-        position: 'top-right',
-        timer: 3000,
-        timerProgressBar: true,
+        title: 'Erro!',
+        text: (retorno && retorno.message) ? retorno.message : 'Não foi possível salvar o jogador.',
+        icon: 'error',
+        confirmButtonText: 'Fechar'
       });
+      return;
     }
-    if(retorno.ok){
-      this.list();
-      this.modalService.dismissAll();
+
+    Swal.fire({
+      title: 'Sucesso!',
+      text: (is_new) ? 'Jogador inserido com sucesso!' : 'Jogador editado com sucesso!',
+      icon: 'success',
+      confirmButtonText: 'Fechar',
+      toast: true,
+      position: 'top-right',
+      timer: 3000,
+      timerProgressBar: true,
+    });
+
+    if(!is_new && this.player.category_uuid !== this.player_from.category_uuid){
+      this.updateStandings();
     }
+
+    this.list();
+    this.modalService.dismissAll();
   }
 
   playerRoundEnabled(round_number){

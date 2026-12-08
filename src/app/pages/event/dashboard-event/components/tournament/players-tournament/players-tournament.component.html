@@ -18,9 +18,12 @@
         <div class="form-group">
           <label for="category">Categoria:</label>
           <select name="category" id="category" class="form-select" [(ngModel)]="player.category_uuid">
-            <option value="">-- Selecione --</option>
+            <option value="">-- Sem categoria --</option>
             <option value="{{cat.uuid}}" *ngFor="let cat of categories">{{cat.name}} ({{cat.abbr}})</option>
           </select>
+          <small class="form-text text-muted" *ngIf="categories.length === 0">
+            Nenhuma categoria cadastrada neste torneio. O jogador será salvo sem categoria.
+          </small>
         </div>
       <hr/>
       <h5>Cidade:</h5>

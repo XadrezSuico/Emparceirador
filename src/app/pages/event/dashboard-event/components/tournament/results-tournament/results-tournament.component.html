@@ -35,5 +35,5 @@
 <hr>
 <strong>Desempates:</strong>
 <ol>
-  <li *ngFor="let tiebreak of tiebreaks; let i = index">Des{{i+1}} - {{tiebreak.name}}</li>
+  <li *ngFor="let tiebreak of tiebreaks; let i = index">Des{{i+1}} - {{tiebreak.name}}<span *ngIf="tiebreak.description">: <small class="text-muted">{{tiebreak.description}}</small></span></li>
 </ol>

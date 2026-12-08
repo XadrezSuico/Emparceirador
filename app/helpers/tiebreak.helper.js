@@ -38,19 +38,19 @@ module.exports.tiebreaks = () => {
     {
       id: "XZT_006",
       name: "Sonneborn-Berger",
-      description: "Este critério efetua a soma da pontuação dos adversários de acordo com o resultado obtido pelo enxadrista na partida. \
-                    Caso o enxadrista tenha ganho a partida, ele soma todos os pontos do seu adversário, caso houve empate, soma-se apenas a metade e \
-                    caso perca a partida, não recebe pontuação nenhuma do adversário em questão.",
+      description: "Este critério efetua a soma da pontuação dos adversários de acordo com o resultado obtido pelo enxadrista na partida. " +
+                   "Caso o enxadrista tenha ganho a partida, ele soma todos os pontos do seu adversário, caso houve empate, soma-se apenas a metade e " +
+                   "caso perca a partida, não recebe pontuação nenhuma do adversário em questão.",
       is_swiss: true,
       is_schuring: true,
     },
     {
       id: "XZT_007",
       name: "Sistema Arranz",
-      description: "Este critério gera uma nova pontuação para o enxadrista, tendo uma diferença apenas nos empates. Caso vença a partida recebe 1 ponto, \
-                    caso perca recebe 0 ponto, porém, caso empate de Brancas, recebe 0.4 ponto e caso empate de Negras recebe 0.6 ponto. O critério utiliza o \
-                    fato de estatisticamente as Brancas estão em vantagem por começar a jogar por primeiro, e considera então que caso empate, as negras \
-                    tiveram mais trabalho para tal.",
+      description: "Este critério gera uma nova pontuação para o enxadrista, tendo uma diferença apenas nos empates. Caso vença a partida recebe 1 ponto, " +
+                   "caso perca recebe 0 ponto, porém, caso empate de Brancas, recebe 0.4 ponto e caso empate de Negras recebe 0.6 ponto. O critério utiliza o " +
+                   "fato de estatisticamente as Brancas estão em vantagem por começar a jogar por primeiro, e considera então que caso empate, as negras " +
+                   "tiveram mais trabalho para tal.",
       is_swiss: true,
       is_schuring: true,
     },

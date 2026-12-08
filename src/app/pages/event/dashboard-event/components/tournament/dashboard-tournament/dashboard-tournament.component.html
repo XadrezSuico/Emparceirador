@@ -189,6 +189,7 @@
                       <tr *ngFor="let tiebreak of tiebreaks_not_selected; let i = index">
                         <td>
                           {{tiebreak.name}}
+                          <small class="d-block text-muted" *ngIf="tiebreak.description">{{tiebreak.description}}</small>
                         </td>
                         <td>
                           <button type="button" class="btn btn-secondary btn-sm" (click)="addTiebreak(tiebreak.id)">
@@ -211,6 +212,7 @@
                       <tr *ngFor="let tiebreak_id of tournament_edit.tiebreaks; let i = index">
                         <td>
                           {{i+1}} - {{getTiebreak(tiebreak_id)}}
+                          <small class="d-block text-muted" *ngIf="getTiebreakDescription(tiebreak_id)">{{getTiebreakDescription(tiebreak_id)}}</small>
                         </td>
                         <td>
                           <button type="button" class="btn btn-secondary btn-sm btn-tiebreaks" (click)="putToUpTiebreak(i)" [disabled]="!(i != 0)">

@@ -171,7 +171,8 @@ export class PlayersTournamentComponent implements OnInit {
       timerProgressBar: true,
     });
 
-    if(!is_new && this.player.category_uuid !== this.player_from.category_uuid){
+    // null (sem categoria vindo do banco) e '' (opção "Sem categoria") são a mesma coisa.
+    if(!is_new && (this.player.category_uuid || null) !== (this.player_from.category_uuid || null)){
       this.updateStandings();
     }
 

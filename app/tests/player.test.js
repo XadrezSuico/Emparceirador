@@ -75,3 +75,14 @@ test('reordenar funciona mesmo com nomes repetidos antigos no banco', async () =
   const numbers = (await c.players.listFromTournament(null, t)).players.map((p) => p.start_number).sort();
   assert.deepEqual(numbers, [1, 2]);
 });
+
+test('jogador com nome repetido antigo ainda pode ter outros dados editados', async () => {
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid);
+  await c.players.create(null, t, { name: 'Daniel', category_uuid: '' });
+  const Players = model('player.basic.model');
+  const legacy = await Players.create({ name: 'Daniel', tournamentUuid: t, start_number: 2 }); // dado legado
+  const player = (await c.players.get(null, legacy.uuid)).player;
+  const r = await c.players.update(null, { ...player, club: { uuid: '', name: 'Clube Novo' } });
+  assert.equal(r.ok, 1, r.message);
+});

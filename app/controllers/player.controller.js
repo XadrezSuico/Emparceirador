@@ -456,9 +456,13 @@ async function update(e,player){
       if (!current_player) {
         return { ok: 0, error: 1, message: "Jogador não encontrado." };
       }
-      let same_name_player = await findPlayerWithSameName(current_player.tournamentUuid, player.name, player.uuid);
-      if (same_name_player) {
-        return { ok: 0, error: 1, message: duplicatedNameMessage(same_name_player) };
+      // Só valida quando o nome muda: torneios antigos podem já ter nomes
+      // repetidos, e editar outros dados desses jogadores precisa continuar possível.
+      if (normalizePlayerName(player.name) !== normalizePlayerName(current_player.name)) {
+        let same_name_player = await findPlayerWithSameName(current_player.tournamentUuid, player.name, player.uuid);
+        if (same_name_player) {
+          return { ok: 0, error: 1, message: duplicatedNameMessage(same_name_player) };
+        }
       }
 
       let resultado = await Players.update({

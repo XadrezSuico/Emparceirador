@@ -394,7 +394,10 @@ async function generateRoundSwiss(tournament){
           return { ok: 0, error: 1, message: (results_request && results_request.message) ? results_request.message : "A rodada anterior ainda possui resultados pendentes." };
         }
 
-        await updateStandings(null,last_round.round.uuid);
+        let standings_request = await updateStandings(null,last_round.round.uuid);
+        if(!standings_request || standings_request.ok !== 1){
+          return { ok: 0, error: 1, message: "Não foi possível atualizar a classificação da rodada anterior; o emparceiramento não foi feito." };
+        }
 
         if(tournament.rounds_number > last_round.round.number){
           return await generateAnotherRoundSwiss(tournament, last_round);
@@ -557,7 +560,12 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
       if (!player_pairing) continue;
 
       if (player_pairing.pairing.is_bye || !player_pairing.pairing.player_b_uuid) {
-        player_to_send.receivedBye = true;
+        // Ausências (rounds_out) também são gravadas como "bye", normalmente com 0
+        // ou 0,5 ponto. Só conta como bye recebido quando valeu o ponto inteiro;
+        // senão o jogador que faltou nunca mais poderia receber o bye.
+        if (Number(player_pairing.pairing.player_a_result) >= 1) {
+          player_to_send.receivedBye = true;
+        }
         continue;
       }
 
@@ -590,7 +598,7 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
     let input = buildSwissInput(players_to_send, scores, restrict_score_groups);
     try {
       let result = Swiss(input, round_number, false, true);
-      if (isValidSwissResult(result, players_to_send.length)) {
+      if (isValidSwissResult(result, input)) {
         swiss_return = result;
         break;
       }
@@ -687,14 +695,23 @@ function buildSwissInput(players_to_send, scores, restrict_score_groups) {
   });
 }
 
-function isValidSwissResult(result, players_count) {
+// Confere o resultado da biblioteca: cada jogador uma única vez, quantidade
+// certa de byes e nenhum confronto que a lista "avoid" proíbe (revanches ou,
+// na 1ª tentativa, grupos de pontuação não adjacentes).
+function isValidSwissResult(result, players_input) {
   if (!Array.isArray(result) || result.length === 0) {
     return false;
   }
+  let players_count = players_input.length;
+  let avoid_by_id = {};
+  for (let player of players_input) {
+    avoid_by_id[player.id] = player.avoid || [];
+  }
+
   let seen = new Set();
   let byes = 0;
   for (let match of result) {
-    if (match.player1 === null || match.player1 === undefined || seen.has(match.player1)) {
+    if (match.player1 === null || match.player1 === undefined || seen.has(match.player1) || !avoid_by_id[match.player1]) {
       return false;
     }
     seen.add(match.player1);
@@ -703,7 +720,10 @@ function isValidSwissResult(result, players_count) {
       byes++;
       continue;
     }
-    if (match.player2 === match.player1 || seen.has(match.player2)) {
+    if (match.player2 === match.player1 || seen.has(match.player2) || !avoid_by_id[match.player2]) {
+      return false;
+    }
+    if (avoid_by_id[match.player1].includes(match.player2) || avoid_by_id[match.player2].includes(match.player1)) {
       return false;
     }
     seen.add(match.player2);
@@ -728,7 +748,11 @@ async function rollbackRound(round_uuid) {
 // build_request(pairing, table_number) devolve o objeto enviado ao PairingsController.create.
 async function saveRoundPairings(tournament, number, pairings, build_request, pairing_tournament = null) {
   let round_check = await getByNumber(null, tournament.uuid, number);
-  if (round_check && round_check.ok === 1) {
+  if (!round_check) {
+    // getByNumber devolve undefined quando a consulta falha: não dá para saber se a rodada existe.
+    return { ok: 0, error: 1, message: "Não foi possível verificar se a rodada ".concat(String(number)).concat(" já existe.") };
+  }
+  if (round_check.ok === 1) {
     return { ok: 0, error: 1, message: "A rodada ".concat(String(number)).concat(" já foi emparceirada.") };
   }
 
@@ -1062,22 +1086,5 @@ function sortFunction(a,b){
       }
     }
     return 0
-  }
-}
-
-
-async function remove(e, uuid) {
-  try {
-    let event = await Rounds.findByPk(uuid);
-
-    if (event) {
-      await Rounds.destroy({ where: { uuid: uuid } });
-      return { ok: 1, error: 0 };
-    } else {
-      return { ok: 0, error: 1, message: "Rodada não encontrada" };
-    }
-
-  } catch (error) {
-    console.log(error);
   }
 }

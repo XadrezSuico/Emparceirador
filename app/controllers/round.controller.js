@@ -387,6 +387,13 @@ async function generateRoundSwiss(tournament){
       // console.log(last_round)
 
       if(last_round && last_round.ok === 1){
+        // A tela já desabilita o botão, mas a regra precisa valer também aqui:
+        // emparceirar com resultados pendentes usaria pontuações incompletas.
+        let results_request = await PairingsController.isAllPairingsWithResult(null, last_round.round.uuid);
+        if(!results_request || results_request.ok !== 1 || !results_request.result){
+          return { ok: 0, error: 1, message: (results_request && results_request.message) ? results_request.message : "A rodada anterior ainda possui resultados pendentes." };
+        }
+
         await updateStandings(null,last_round.round.uuid);
 
         if(tournament.rounds_number > last_round.round.number){
@@ -704,107 +711,129 @@ function isValidSwissResult(result, players_count) {
   return seen.size === players_count && byes === players_count % 2;
 }
 
-async function saveSwissPairings(tournament,number,pairings){
-  try{
-    // console.log("saveSwissPairings");
-    let round_check = await getByNumber(null,tournament.uuid,number);
-    if(round_check.ok === 0){
-      let round_create = await create(null,tournament.uuid,{number:number});
-      if(round_create.ok === 1){
-        let round_uuid = round_create.data.uuid;
-        let i = 1;
-        for(let pairing of pairings){
-          let request_pairing;
-          if (pairing.length === 3){
-            request_pairing = {
-              number: i++,
-              player_a_uuid: pairing[0].uuid,
-              player_b_uuid: null,
-              have_result: true,
-              player_a_result: (pairing[0].rounds_out[number]) ? ((pairing[0].rounds_out[number].points) ? pairing[0].rounds_out[number].points : 0) : 0,
-            };
-          }else{
-            request_pairing = {
-              number: i++,
-              player_a_uuid: pairing[0].uuid,
-              player_b_uuid: (pairing[1]) ? pairing[1].uuid : null,
-            };
-          }
-
-          let pairing_create = await PairingsController.create(null,round_uuid,request_pairing);
-        }
-
-        await updateStandings(null,round_uuid);
-        need_export(round_uuid);
-        return {ok:1,error:0,data:{number:number,uuid:round_uuid}};
-      }
-    }
-  }catch(error){
+// Remove classificação, emparceiramentos e a própria rodada. Usado para não deixar
+// uma rodada gravada pela metade quando algo falha no meio do emparceiramento.
+async function rollbackRound(round_uuid) {
+  try {
+    await StandingsController.removeByRound(null, round_uuid);
+    await PairingsController.removeByRound(null, round_uuid);
+    await remove(null, round_uuid);
+  } catch (error) {
+    console.log("Falha ao desfazer a rodada ".concat(round_uuid));
     console.log(error);
   }
-  return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
+}
+
+// Cria a rodada e seus emparceiramentos; se qualquer passo falhar, desfaz tudo.
+// build_request(pairing, table_number) devolve o objeto enviado ao PairingsController.create.
+async function saveRoundPairings(tournament, number, pairings, build_request, pairing_tournament = null) {
+  let round_check = await getByNumber(null, tournament.uuid, number);
+  if (round_check && round_check.ok === 1) {
+    return { ok: 0, error: 1, message: "A rodada ".concat(String(number)).concat(" já foi emparceirada.") };
+  }
+
+  let round_create = await create(null, tournament.uuid, { number: number });
+  if (!round_create || round_create.ok !== 1) {
+    return { ok: 0, error: 1, message: "Não foi possível criar a rodada ".concat(String(number)).concat(".") };
+  }
+  let round_uuid = round_create.data.uuid;
+
+  try {
+    let table_number = 1;
+    for (let pairing of pairings) {
+      let pairing_create = await PairingsController.create(null, round_uuid, build_request(pairing, table_number++), pairing_tournament);
+      if (!pairing_create || pairing_create.ok !== 1) {
+        throw new Error("falha ao gravar o emparceiramento da mesa ".concat(String(table_number - 1)));
+      }
+    }
+
+    let standings_request = await updateStandings(null, round_uuid);
+    if (!standings_request || standings_request.ok !== 1) {
+      throw new Error("falha ao calcular a classificação");
+    }
+  } catch (error) {
+    console.log(error);
+    await rollbackRound(round_uuid);
+    return { ok: 0, error: 1, message: "Não foi possível gravar a rodada ".concat(String(number)).concat(": ").concat(error.message).concat(". Nenhuma alteração foi mantida.") };
+  }
+
+  need_export(round_uuid);
+  return { ok: 1, error: 0, data: { number: number, uuid: round_uuid } };
+}
+
+async function saveSwissPairings(tournament, number, pairings) {
+  return saveRoundPairings(tournament, number, pairings, (pairing, table_number) => {
+    if (pairing.length === 3) {
+      // Jogador ausente na rodada: recebe os pontos configurados em rounds_out.
+      let round_config = (pairing[0].rounds_out) ? pairing[0].rounds_out[number] : null;
+      return {
+        number: table_number,
+        player_a_uuid: pairing[0].uuid,
+        player_b_uuid: null,
+        have_result: true,
+        player_a_result: (round_config && round_config.points) ? round_config.points : 0,
+      };
+    }
+    return {
+      number: table_number,
+      player_a_uuid: pairing[0].uuid,
+      player_b_uuid: (pairing[1]) ? pairing[1].uuid : null,
+    };
+  });
 }
 
 async function generateSchuringTournament(tournament){
   // console.log("generateSchuringTournament");
   let players_request = await PlayersController.listFromTournament(null, tournament.uuid, ["START_NUMBER", "ALPHABETICAL"]);
-  if(players_request.ok === 1){
-    let players = []
-    for(let player of players_request.players){
-      players[players.length] = player;
-    }
-
-    let robinjs_rounds = await pairsCalc(players);
-
-    let round_number = 1;
-    for (let robinjs_round of robinjs_rounds){
-      let pairings = [];
-      let bye_pairing = null;
-      for (let robinjs_pairing of robinjs_round) {
-        if (robinjs_pairing.length === 1) {
-          bye_pairing = [robinjs_pairing[0]];
-        }else{
-          pairings[pairings.length] = robinjs_pairing;
-        }
-      }
-      if (bye_pairing){
-        pairings[pairings.length] = bye_pairing;
-      }
-
-      let retorno = await saveSchuringPairings(tournament, round_number, pairings);
-      if(retorno.ok === 0){
-        return retorno;
-      } else if (round_number === robinjs_rounds.length){
-        return { ok: 1, error: 0, data: retorno.data };
-      }
-      round_number++;
-    }
-
+  if(!players_request || players_request.ok !== 1){
+    return { ok: 0, error: 1, message: "Não foi possível carregar os jogadores do torneio." };
   }
+
+  let players = [...players_request.players];
+  let robinjs_rounds = await pairsCalc(players);
+
+  // No Schüring todas as rodadas são geradas de uma vez: se uma falhar,
+  // as anteriores também são desfeitas.
+  let created_rounds = [];
+  let round_number = 1;
+  let last_result = null;
+  for (let robinjs_round of robinjs_rounds){
+    let pairings = [];
+    let bye_pairing = null;
+    for (let robinjs_pairing of robinjs_round) {
+      if (robinjs_pairing.length === 1) {
+        bye_pairing = [robinjs_pairing[0]];
+      }else{
+        pairings.push(robinjs_pairing);
+      }
+    }
+    if (bye_pairing){
+      pairings.push(bye_pairing);
+    }
+
+    last_result = await saveSchuringPairings(tournament, round_number, pairings);
+    if (!last_result || last_result.ok !== 1) {
+      for (let round_uuid of created_rounds.reverse()) {
+        await rollbackRound(round_uuid);
+      }
+      return (last_result) ? last_result : { ok: 0, error: 1, message: "Não foi possível emparceirar o torneio." };
+    }
+    created_rounds.push(last_result.data.uuid);
+    round_number++;
+  }
+
+  if (!last_result) {
+    return { ok: 0, error: 1, message: "Não há rodadas a gerar para este torneio." };
+  }
+  return { ok: 1, error: 0, data: last_result.data };
 }
+
 async function saveSchuringPairings(tournament, number, pairings) {
-  let round_check = await getByNumber(null, tournament.uuid, number);
-  if (round_check.ok === 0) {
-    let round_create = await create(null, tournament.uuid, { number: number });
-    if (round_create.ok === 1) {
-      let round_uuid = round_create.data.uuid;
-      let i = 1;
-      for (let pairing of pairings) {
-        let request_pairing = {
-          number: i++,
-          player_a_uuid: pairing[0].uuid,
-          player_b_uuid: (pairing[1]) ? pairing[1].uuid : null,
-        };
-
-        let pairing_create = await PairingsController.create(null, round_uuid, request_pairing, tournament);
-      }
-
-      await updateStandings(null, round_uuid);
-      need_export(round_uuid);
-      return { ok: 1, error: 0, data: { number: number, uuid: round_uuid } };
-    }
-  }
-  return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
+  return saveRoundPairings(tournament, number, pairings, (pairing, table_number) => ({
+    number: table_number,
+    player_a_uuid: pairing[0].uuid,
+    player_b_uuid: (pairing[1]) ? pairing[1].uuid : null,
+  }), tournament);
 }
 
 async function canGenerateNewRound(e, tournament_uuid){

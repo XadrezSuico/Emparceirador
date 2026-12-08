@@ -10,9 +10,7 @@ const StandingsController = require('../controllers/standing.controller');
 const TiebreaksController = require('../controllers/tiebreak.controller');
 
 const dateHelper = require("../helpers/date.helper");
-const pairingHelper = require("../helpers/pairing.helper");
 const RoundDTO = require("../dto/round.dto");
-const { last } = require('rxjs');
 const Tournaments = require('../models/tournament.model');
 const Categories = require('../models/category.basic.model');
 
@@ -498,196 +496,6 @@ async function generateFirstRoundSwiss(tournament){
 }
 
 
-// async function generateAnotherRoundSwiss(tournament){
-//   try{
-//     // console.log("generateAnotherRoundSwiss");
-//     let pairings = [];
-
-//     let retorno_groups_lists = await PlayersController.listFromTournamentByPoints(null, tournament.uuid, tournament.ordering_sequence);
-
-//     if(retorno_groups_lists.ok === 1){
-//       let retorno_last_round = await getLastRound(null,tournament.uuid);
-//       if(retorno_last_round.ok === 1){
-
-//         let group_lists = retorno_groups_lists.group_points;
-
-//         let possible_results = await pairingHelper.getAllResultsPossible(retorno_last_round.round.number);
-
-//         // console.log(possible_results);
-
-//         let l = 0;
-//         for(let psi = 0; psi < possible_results.length; psi++){
-//           let possible_result = possible_results[psi];
-//           // console.log("Results: ".concat(String(possible_result)));
-//           if(group_lists[possible_result]){
-//             if(possible_result === -1){
-//               for (let player_not_pairing of group_lists[-1]){
-//                 pairings[l++] = [player_not_pairing, null, true];
-//               }
-//             }else{
-//               // console.log("Players: ");
-//               // console.log(group_lists[possible_result]);
-//               let players = group_lists[possible_result];
-//               let total_players = players.length;
-
-//               let list_one_count = 0;
-//               let list_two_count = 0;
-
-//               let list_one = [];
-//               let list_two = [];
-
-//               if(total_players % 2 === 0){
-//                 list_one_count = total_players/2;
-//                 list_two_count = total_players/2;
-//               }else{
-//                 if(possible_result == 0){
-//                   list_two_count = (total_players+1)/2;
-//                   list_one_count = total_players - list_two_count;
-//                 }else{
-//                   let found = false;
-//                   for(let psi_temp = psi+1; psi_temp < possible_results.length && !found; psi_temp++){
-//                     let possible_result_temp = possible_results[psi_temp];
-//                     if(group_lists[possible_result_temp]){
-//                       players[players.length] = group_lists[possible_result_temp][0];
-//                       let temp_group_list = group_lists[possible_result_temp];
-//                       // console.log(temp_group_list);
-//                       temp_group_list.shift();
-//                       // console.log(temp_group_list);
-//                       group_lists[possible_result_temp] = temp_group_list;
-//                       found = true;
-//                     }
-//                   }
-//                   total_players = players.length;
-
-//                   list_one_count = total_players/2;
-//                   list_two_count = total_players/2;
-//                 }
-//               }
-
-
-//               let i = 1;
-//               let j = 1;
-//               for(let player of players){
-//                 if(i <= list_one_count){
-//                   list_one[j++] = player;
-//                   if(i === list_one_count){
-//                     j = 1;
-//                   }
-//                   i++;
-//                 }else{
-//                   list_two[j++] = player;
-//                   i++;
-//                 }
-//               }
-
-//               for(let k = 1; k <= list_one_count; k++){
-//                 let pairing = [];
-//                 if(k % 2 === 1){
-//                   pairing[0] = list_one[k];
-//                   pairing[1] = list_two[k];
-//                 }else{
-//                   pairing[0] = list_two[k];
-//                   pairing[1] = list_one[k];
-//                 }
-//                 pairings[l++] = pairing;
-//               }
-
-//               if(list_one_count < list_two_count){
-//                 pairings[l++] = [list_two[list_one_count + 1],null];
-//               }
-//             }
-
-//           }
-//         }
-
-//         return saveSwissPairings(tournament,retorno_last_round.round.number + 1,pairings);
-//       }
-//     }
-
-//     return {ok:1};
-//   }catch(error){
-//     console.log(error);
-//   }
-//   return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
-// }
-/**
- * Gera uma nova rodada de emparceiramento suíço para um torneio.
- *
- * @param {Object} tournament Dados do torneio.
- * @returns {Object} Resultado da operação.
- */
-// async function generateAnotherRoundSwiss(tournament) {
-//   try {
-//     let retorno_last_round = await getLastRound(null, tournament.uuid);
-//     if (retorno_last_round.ok === 1) {
-//       let round_number = retorno_last_round.round.number + 1;
-
-//       // Buscar os jogadores do torneio ordenados por pontos
-//       const playersData = await PlayersController.listFromTournament(null, tournament.uuid, ['points', 'DESC']);
-
-//       if (playersData.ok !== 1) {
-//         return { ok: 0, error: 1, message: "Erro ao buscar jogadores para emparceiramento suíço." };
-//       }
-
-//       const { players } = playersData;
-//       const pairings = [];
-//       const outs = players.filter(player => player.rounds_out[round_number] && !player.rounds_out[round_number].status);
-//       let availablePlayers = players.filter(player => !outs.includes(player));
-
-//       console.log(availablePlayers);
-
-//       // Excluir jogadores que já foram emparceirados nesta rodada
-//       // availablePlayers = await excludeAlreadyPairedPlayers(availablePlayers, round_number);
-
-//       if (availablePlayers.length === 0) {
-//         return { ok: 0, error: 1, message: "Nenhum jogador disponível para emparceiramento." };
-//       }
-
-//       // Caso o número de jogadores seja ímpar, selecionar um jogador para o "bye"
-//       let byePlayer = null;
-//       if (availablePlayers.length % 2 !== 0) {
-//         console.log("hasBye");
-//         console.log(availablePlayers);
-//         byePlayer = await selectByePlayer(availablePlayers, tournament.uuid);
-
-//         console.log(byePlayer);
-
-//         // Remover o jogador que recebeu o "bye" da lista de jogadores disponíveis
-//         availablePlayers = availablePlayers.filter(player => player.uuid !== byePlayer.uuid);
-//       }else{
-//         console.log("doesntHaveBye");
-//       }
-
-//       // Gerar emparceiramentos
-//       while (availablePlayers.length > 1) {
-//         console.log("availablePlayers.length > 1");
-//         const playerA = availablePlayers[0];
-//         const possibleOpponents = availablePlayers.slice(1).filter(opponent => !hasPlayedBefore(playerA, opponent, tournament, round_number));
-
-//         if (possibleOpponents.length === 0) {
-//           possibleOpponents.push(availablePlayers[1]);
-//         }
-
-//         const playerB = possibleOpponents[0];
-//         pairings.push([playerA, playerB]);
-
-//         availablePlayers = availablePlayers.filter(player => player.uuid !== playerA.uuid && player.uuid !== playerB.uuid);
-//       }
-
-//       if (byePlayer) {
-//         pairings.push([byePlayer, null]);
-//       }
-
-//       // Emitir os emparceiramentos gerados
-//       return saveSwissPairings(tournament, round_number, pairings);
-//     }
-//     return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
-//   } catch (error) {
-//     console.error("Erro ao gerar emparceiramentos suíços:", error);
-//     return { ok: 0, error: 1, message: "Erro ao gerar emparceiramentos suíços." };
-//   }
-// }
-
 async function generateAnotherRoundSwiss(tournament, last_round) {
   const round_number = last_round.round.number + 1;
 
@@ -895,84 +703,6 @@ function isValidSwissResult(result, players_count) {
   }
   return seen.size === players_count && byes === players_count % 2;
 }
-
-/**
- * Seleciona um jogador elegível para receber o "bye" que ainda não o tenha recebido antes.
- *
- * @param {Array} availablePlayers Lista de jogadores disponíveis.
- * @param {UUID} tournamentUuid UUID do torneio.
- * @returns {Object} Jogador selecionado para o "bye".
- */
-async function selectByePlayer(availablePlayers, tournamentUuid) {
-  for (let i = availablePlayers.length - 1; i >= 0; i--) {
-    const player = availablePlayers[i];
-
-    const previousBye = await Pairings.findOne({
-      where: {
-        player_a_uuid: player.uuid,
-        is_bye: true,
-        tournament_uuid: tournamentUuid
-      }
-    });
-
-    // Seleciona o primeiro jogador que ainda não recebeu um "bye"
-    if (!previousBye) {
-      return player;
-    }
-  }
-
-  return null; // Retorna null caso todos os jogadores já tenham recebido um "bye"
-}
-
-
-/**
- * Exclui jogadores que já foram emparceirados nesta rodada.
- *
- * @param {Array} players Lista de jogadores disponíveis.
- * @param {Number} round_number Número da rodada atual.
- * @returns {Array} Lista de jogadores que ainda não foram emparceirados.
- */
-async function excludeAlreadyPairedPlayers(players) {
-  const pairedPlayers = [];
-
-  // Verificar se os jogadores já jogaram entre si em rodadas anteriores
-  for (const player of players) {
-    // const hasPairings = await PairingsController.checkPairingExistsForPlayer(player.uuid, round_uuid);
-    // if (hasPairings) {
-      pairedPlayers.push(player);
-    // }
-  }
-
-  return players.filter(player => !pairedPlayers.includes(player));
-}
-
-/**
- * Verifica se dois jogadores já jogaram entre si.
- *
- * @param {Object} playerA Jogador A.
- * @param {Object} playerB Jogador B.
- * @param {Number} round_number Número da rodada atual.
- * @returns {Boolean} Verdadeiro se os jogadores já jogaram entre si.
- */
-async function hasPlayedBefore(playerA, playerB, tournament, round_number) {
-  const previousPairings = await PairingsController.getPairingsBetweenPlayers(playerA.uuid, playerB.uuid, tournament.uuid);
-
-  if(previousPairings) return previousPairings.some(pairing => pairing.round_number < round_number);
-
-  return false;
-}
-
-/**
- * Seleciona o jogador que receberá o "bye" (folga).
- *
- * @param {Array} availablePlayers Lista de jogadores disponíveis.
- * @returns {Object} Jogador selecionado para o "bye".
- */
-function selectByePlayer(availablePlayers) {
-  // O jogador com menos pontos e que ainda não recebeu bye nas rodadas anteriores recebe o bye
-  return availablePlayers.sort((a, b) => a.points - b.points).find(player => !player.has_bye);
-}
-
 
 async function saveSwissPairings(tournament,number,pairings){
   try{
@@ -1234,7 +964,7 @@ async function generateStandingTiebreaks(e, tournament, round) {
     let standings = standings_request.standings;
     for (let standing of standings) {
       standing.tiebreaks = await TiebreaksController.generateTiebreaks(standing);
-      StandingsController.update(null, standing);
+      await StandingsController.update(null, standing);
     }
   }
 
@@ -1256,7 +986,7 @@ async function orderPlayersTournament(e, tournament, round) {
       standing.place = place++;
       // console.log("Place: ".concat(String(place-1)));
       // console.log(standing);
-      StandingsController.update(null,standing);
+      await StandingsController.update(null,standing);
     }
   }
 
@@ -1279,7 +1009,7 @@ async function orderPlayersCategories(e, tournament, round) {
         standing.category_place = place++;
         // console.log("Place: ".concat(String(place-1)));
         // console.log(standing);
-        StandingsController.update(null, standing);
+        await StandingsController.update(null, standing);
       }
     }
   }

@@ -52,8 +52,8 @@ module.exports.removeByTournament = removeByTournament;
 
 async function create(event, standing){
   try {
-        await database.sync();
-
+        // O sync já é feito na inicialização; repeti-lo a cada classificação
+        // criada deixava o recálculo da classificação muito lento.
         const resultadoCreate = await Standings.create({
             round_number: standing.round_number,
             place: standing.place,

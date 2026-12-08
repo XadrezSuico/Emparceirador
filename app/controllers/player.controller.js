@@ -115,7 +115,7 @@ async function create(event, tournament_uuid, player){
       let tournament_request = await TournamentsController.get(null,tournament_uuid);
       if(tournament_request.ok === 1){
         if(tournament_request.tournament.tournament_type === "SWISS"){
-          for(let i = 1; i<tournament_request.tournament.rounds_number;i++){
+          for(let i = 1; i<=tournament_request.tournament.rounds_number;i++){
             rounds_out[i] = {
               status:true,
               points:0,
@@ -182,7 +182,7 @@ async function Import(event, tournament_uuid, player, is_import = false) {
     let tournament_request = await TournamentsController.get(null, tournament_uuid);
     if (tournament_request.ok === 1) {
       if (tournament_request.tournament.tournament_type === "SWISS") {
-        for (let i = 1; i < tournament_request.tournament.rounds_number; i++) {
+        for (let i = 1; i <= tournament_request.tournament.rounds_number; i++) {
           rounds_out[i] = {
             status: true,
             points: 0,

@@ -135,7 +135,7 @@ async function generateTiebreakDirectEncounter(player_standing){
     }
 
     let points = 0;
-    for (standing of standings) {
+    for (let standing of standings) {
       let pairing_request = await PairingsController.hasPlayersPlayed(null,player_standing.player.uuid,standing.player.uuid);
       if (pairing_request.ok === 1) {
         // console.log(pairing_request);
@@ -185,7 +185,7 @@ async function generateTieBreakBuchholz(player_standing,better_not_count=0,worst
       }
     }
 
-    results.sort();
+    results.sort((a, b) => a - b);
 
     if (better_not_count > 0) {
       for (let i = 0; i < better_not_count; i++) {
@@ -242,7 +242,7 @@ async function generateBerger(player_standing, better_not_count = 0, worst_not_c
       }
     }
 
-    results.sort();
+    results.sort((a, b) => a - b);
     // console.log(results)
 
     if (better_not_count > 0) {

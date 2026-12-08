@@ -15,6 +15,8 @@ export interface Tournament{
 
   // Pontos da vitória por W.O. (0, 0.5 ou 1; padrão 1).
   forfeit_win_points?:number;
+  // Pontos do bye do emparceiramento no suíço (0, 0.5 ou 1; padrão 1).
+  bye_points?:number;
 
   event_uuid?:string;
 

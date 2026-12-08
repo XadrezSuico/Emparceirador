@@ -42,6 +42,12 @@ function normalizeForfeitWinPoints(value) {
   return ([0, 0.5, 1].includes(points) && value !== null && value !== undefined && value !== '') ? points : 1;
 }
 
+// Pontos do bye do emparceiramento (suíço). FIDE C.04.1 art. 3: vale uma
+// vitória, salvo regulamento em contrário. Aceita 1, 0,5 ou 0; padrão 1.
+function normalizeByePoints(value) {
+  return normalizeForfeitWinPoints(value);
+}
+
 async function need_export(tournament_uuid) {
   let tournament_request = await get(null, tournament_uuid);
   if (tournament_request.ok === 1) {
@@ -62,6 +68,7 @@ async function create(event, event_uuid, tournament, is_import = false){
         ordering_sequence: (tournament.ordering_sequence) ? tournament.ordering_sequence : [],
         tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
         forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
+        bye_points: normalizeByePoints(tournament.bye_points),
       })
       // console.log(resultadoCreate);
 
@@ -89,6 +96,7 @@ async function Import(event, event_uuid, tournament, is_import = false) {
       ordering_sequence: (tournament.ordering_sequence) ? tournament.ordering_sequence : [],
       tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
       forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
+      bye_points: normalizeByePoints(tournament.bye_points),
     })
     // console.log(resultadoCreate);
 
@@ -186,6 +194,7 @@ async function update(e,uuid,tournament){
         ordering_sequence: tournament.ordering_sequence,
         tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
         forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
+        bye_points: normalizeByePoints(tournament.bye_points),
       },{
         where:{
           uuid:uuid

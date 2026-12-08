@@ -2,7 +2,8 @@ const database = require('../db/db');
 
 const tiebreakHelper = require("../helpers/tiebreak.helper")
 
-const PlayersController = require("../controllers/player.controller")
+const unplayedRounds = require("../helpers/unplayed-rounds.helper")
+
 const PairingsController = require("../controllers/pairing.controller")
 const StandingsController = require("../controllers/standing.controller")
 
@@ -14,6 +15,7 @@ module.exports.setEvents = (ipcMain) => {
 };
 
 module.exports.generateTiebreaks = generateTiebreaks;
+module.exports.createContext = createContext;
 
 function get() {
   let tiebreaks = tiebreakHelper.tiebreaks();
@@ -49,255 +51,87 @@ async function getFromList(e,tiebreaks) {
 }
 
 
-async function generateTiebreaks(standing){
-  if (standing){
-    let player_tiebreaks = [];
-    let order = 0;
-    for (let tiebreak of standing.tournament.tiebreaks){
-      let player_tiebreak = tiebreakHelper.defaultTiebreakObject();
-      switch (tiebreak) {
-        case "XZT_001":
-          // Direct Encounter
-          player_tiebreak.order = order
-          player_tiebreak.id = tiebreak
-          player_tiebreak.value_order = await generateTiebreakDirectEncounter(standing)
-          player_tiebreak.value = String(player_tiebreak.value_order)
-          break;
-        case "XZT_002":
-          // Total Buchholz
-          player_tiebreak.order = order
-          player_tiebreak.id = tiebreak
-          player_tiebreak.value_order = await generateTieBreakBuchholz(standing)
-          player_tiebreak.value = String(player_tiebreak.value_order)
-          break;
-        case "XZT_003":
-          // Buchholz without better result
-          player_tiebreak.order = order
-          player_tiebreak.id = tiebreak
-          player_tiebreak.value_order = await generateTieBreakBuchholz(standing,1)
-          player_tiebreak.value = String(player_tiebreak.value_order)
-          break;
-        case "XZT_004":
-          // Buchholz without worst result
-          player_tiebreak.order = order
-          player_tiebreak.id = tiebreak
-          player_tiebreak.value_order = await generateTieBreakBuchholz(standing,0,1)
-          player_tiebreak.value = String(player_tiebreak.value_order)
-          break;
-        case "XZT_005":
-          // Buchholz without better and worst result
-          player_tiebreak.order = order
-          player_tiebreak.id = tiebreak
-          player_tiebreak.value_order = await generateTieBreakBuchholz(standing, 1, 1)
-          player_tiebreak.value = String(player_tiebreak.value_order)
-          break;
-        case "XZT_006":
-          // Sonneborn-Berger
-          player_tiebreak.order = order
-          player_tiebreak.id = tiebreak
-          player_tiebreak.value_order = await generateBerger(standing)
-          player_tiebreak.value = String(player_tiebreak.value_order)
-          break;
-        case "XZT_007":
-          // Arranz System
-          player_tiebreak.order = order
-          player_tiebreak.id = tiebreak
-          player_tiebreak.value_order = await generateArranz(standing)
-          player_tiebreak.value = String(player_tiebreak.value_order)
-          break;
-      }
+// Prepara os dados de desempate de uma rodada (uma consulta ao banco só).
+// standings: classificação da rodada (com player.uuid e points).
+async function createContext(tournament, round, standings) {
+  let pairings_request = await PairingsController.listForTiebreaks(tournament.uuid, round.number);
+  if (!pairings_request || pairings_request.ok !== 1) {
+    throw new Error((pairings_request && pairings_request.message) ? pairings_request.message : "Não foi possível carregar os emparceiramentos.");
+  }
+  let player_uuids = standings.map((standing) => standing.player.uuid);
+  // Suíço: rodadas não jogadas pelo art. 16 do C.07 (FIDE 2026). Sistemas com
+  // emparceiramento pré-determinado (Schüring): art. 15.2.
+  let swiss = tournament.tournament_type !== "SCHURING";
+  let context = unplayedRounds.createContext(pairings_request.pairings, player_uuids, round.number, { swiss: swiss });
+  context.standings = standings;
+  return context;
+}
 
-      player_tiebreaks[order++] = player_tiebreak;
-    }
-
-    return player_tiebreaks;
-  }else{
+async function generateTiebreaks(standing, context = null){
+  if (!standing) {
     return [];
   }
-}
-
-async function generateTiebreakDirectEncounter(player_standing){
-  let standings = [];
-
-  // Get other standings with same points
-  let standing_request = await StandingsController.listFromRound(null,player_standing.tournament.uuid,player_standing.round.uuid);
-  if(standing_request.ok === 1){
-    let st_c = 0;
-    for (let standing of standing_request.standings) {
-      if (standing.points === player_standing.points && standing.player.uuid !== player_standing.player.uuid) {
-        standings[st_c++] = standing;
-      }
-    }
-
-    // If don't have other players with same points, this tiebreak doesn't work
-    if (standings.length === 0) {
-      return 0;
-    }
-
-    let points = 0;
-    for (let standing of standings) {
-      let pairing_request = await PairingsController.hasPlayersPlayed(null,player_standing.player.uuid,standing.player.uuid);
-      if (pairing_request.ok === 1) {
-        // console.log(pairing_request);
-        if (pairing_request.result) {
-          if (!pairing_request.pairing.player_a_wo && !pairing_request.pairing.player_b_wo && !pairing_request.pairing.is_bye){
-            if (pairing_request.pairing.player_a_uuid === player_standing.player.uuid) {
-              points = points + pairing_request.pairing.player_a_result;
-            } else {
-              points = points + pairing_request.pairing.player_b_result;
-            }
-          }
-        } else {
-          // If one of players selected not played with this player, so this tiebreak doesn't work
-          return 0;
-        }
-      }
-    }
-
-    return points;
+  if (!context) {
+    let standings = await StandingsController.listFromRound(null, standing.tournament.uuid, standing.round.uuid);
+    context = await createContext(standing.tournament, standing.round, (standings && standings.ok === 1) ? standings.standings : [standing]);
   }
-  return 0;
-}
 
-async function generateTieBreakBuchholz(player_standing,better_not_count=0,worst_not_count=0){
-  let results = [];
-  let results_count = 0;
-
-  let player_pairings = await PairingsController.listPlayerPairings(null,player_standing.tournament.uuid,player_standing.player.uuid,player_standing.round.number);
-  if (player_pairings.ok === 1) {
-    // console.log(player_pairings);
-    for (let player_pairing of player_pairings.player_pairings){
-      if (player_pairing){
-        let other_player_uuid = "";
-        // console.log(player_pairing);
-        if (!player_pairing.pairing.player_a_wo && !player_pairing.pairing.player_b_wo && !player_pairing.pairing.is_bye){
-          if (player_pairing.place === "a") {
-            other_player_uuid = player_pairing.pairing.player_b_uuid;
-          } else {
-            other_player_uuid = player_pairing.pairing.player_a_uuid;
-          }
-
-          let other_player_standing = await StandingsController.getFromPlayerAndRound(null, player_standing.tournament.uuid, player_standing.round.uuid, other_player_uuid);
-          if (other_player_standing.ok === 1) {
-            results[results_count++] = other_player_standing.standing.points;
-          }
-        }
-      }
+  let uuid = standing.player.uuid;
+  let player_tiebreaks = [];
+  let order = 0;
+  for (let tiebreak of standing.tournament.tiebreaks){
+    let value = null;
+    switch (tiebreak) {
+      case "XZT_001":
+        // Confronto direto
+        value = generateTiebreakDirectEncounter(standing, context);
+        break;
+      case "XZT_002":
+        // Buchholz total
+        value = unplayedRounds.buchholz(context, uuid);
+        break;
+      case "XZT_003":
+        // Buchholz sem o melhor resultado
+        value = unplayedRounds.buchholz(context, uuid, 0, 1);
+        break;
+      case "XZT_004":
+        // Buchholz sem o pior resultado (corte 1)
+        value = unplayedRounds.buchholz(context, uuid, 1, 0);
+        break;
+      case "XZT_005":
+        // Buchholz mediano (sem o melhor e o pior)
+        value = unplayedRounds.buchholz(context, uuid, 1, 1);
+        break;
+      case "XZT_006":
+        // Sonneborn-Berger
+        value = unplayedRounds.sonnebornBerger(context, uuid);
+        break;
+      case "XZT_007":
+        // Sistema Arranz
+        value = unplayedRounds.arranz(context, uuid);
+        break;
     }
 
-    results.sort((a, b) => a - b);
-
-    if (better_not_count > 0) {
-      for (let i = 0; i < better_not_count; i++) {
-        results.pop();
-      }
+    let player_tiebreak = tiebreakHelper.defaultTiebreakObject();
+    if (value !== null) {
+      player_tiebreak.order = order
+      player_tiebreak.id = tiebreak
+      player_tiebreak.value_order = unplayedRounds.round(value)
+      player_tiebreak.value = String(player_tiebreak.value_order)
     }
-    if (worst_not_count > 0) {
-      for (let i = 0; i < worst_not_count; i++) {
-        results.shift();
-      }
-    }
-
-    let points = 0;
-    for(let result of results){
-      points = points + result;
-    }
-    return points;
+    player_tiebreaks[order++] = player_tiebreak;
   }
-  return 0;
+
+  return player_tiebreaks;
 }
 
-async function generateBerger(player_standing, better_not_count = 0, worst_not_count = 0) {
-  // console.log("generateBerger")
-  let results = [];
-  let results_count = 0;
-
-  let player_pairings = await PairingsController.listPlayerPairings(null, player_standing.tournament.uuid, player_standing.player.uuid, player_standing.round.number);
-  // console.log(player_pairings)
-  if (player_pairings.ok === 1) {
-    for (let player_pairing of player_pairings.player_pairings) {
-      if (player_pairing){
-        let other_player_uuid = "";
-        let player_result = 0;
-
-        if (!player_pairing.pairing.player_a_wo && !player_pairing.pairing.player_b_wo && !player_pairing.pairing.is_bye) {
-          if (player_pairing.place === "a") {
-            other_player_uuid = player_pairing.pairing.player_b_uuid;
-            if (player_pairing.pairing.have_result) {
-              player_result = player_pairing.pairing.player_a_result;
-            }
-          } else {
-            other_player_uuid = player_pairing.pairing.player_a_uuid;
-            if (player_pairing.pairing.have_result) {
-              player_result = player_pairing.pairing.player_b_result;
-            }
-          }
-
-          // console.log("Other UUID: ".concat(other_player_uuid))
-          let other_player_standing = await StandingsController.getFromPlayerAndRound(null, player_standing.tournament.uuid, player_standing.round.uuid, other_player_uuid);
-          if (other_player_standing.ok === 1) {
-            results[results_count++] = other_player_standing.standing.points * player_result;
-          }
-        }
-      }
-    }
-
-    results.sort((a, b) => a - b);
-    // console.log(results)
-
-    if (better_not_count > 0) {
-      for (let i = 0; i < better_not_count; i++) {
-        results.pop();
-      }
-    }
-    if (worst_not_count > 0) {
-      for (let i = 0; i < worst_not_count; i++) {
-        results.shift();
-      }
-    }
-
-    let points = 0.0;
-    for (let result of results) {
-      points = points + result;
-    }
-    return points;
-  }
-  return 0;
+// Confronto direto entre os jogadores com a mesma pontuação na rodada. Partidas
+// por W.O. não contam (FIDE C.07 art. 6.1.1). Se algum dos empatados não jogou
+// contra o jogador, o critério não se aplica (0).
+function generateTiebreakDirectEncounter(player_standing, context){
+  let tied_uuids = context.standings
+    .filter((standing) => standing.points === player_standing.points && standing.player.uuid !== player_standing.player.uuid)
+    .map((standing) => standing.player.uuid);
+  return unplayedRounds.directEncounter(context, player_standing.player.uuid, tied_uuids);
 }
 
-async function generateArranz(player_standing) {
-  let results = [];
-  let results_count = 0;
-
-  let player_pairings = await PairingsController.listPlayerPairings(null, player_standing.tournament.uuid, player_standing.player.uuid, player_standing.round.number);
-  if (player_pairings.ok === 1) {
-    for (let player_pairing of player_pairings.player_pairings) {
-      if (player_pairing){
-        if (player_pairing.place === "a") {
-          if (player_pairing.pairing.have_result) {
-            if (player_pairing.pairing.player_a_result === 0.5) {
-              results[results_count++] = 0.4;
-            } else {
-              results[results_count++] = player_pairing.pairing.player_a_result;
-            }
-          }
-        } else {
-          if (player_pairing.pairing.have_result) {
-            if (player_pairing.pairing.player_b_result === 0.5) {
-              results[results_count++] = 0.6;
-            } else {
-              results[results_count++] = player_pairing.pairing.player_b_result;
-            }
-          }
-        }
-      }
-    }
-
-    let points = 0.0;
-    for (let result of results) {
-      points = points + result;
-    }
-    return points;
-  }
-  return 0;
-}

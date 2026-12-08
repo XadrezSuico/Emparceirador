@@ -49,6 +49,7 @@ module.exports.removeByRound = removeByRound;
 module.exports.removeByRounds = removeByRounds;
 module.exports.isAllPairingsWithResult = isAllPairingsWithResult;
 module.exports.listPlayerPairings = listPlayerPairings;
+module.exports.listForTiebreaks = listForTiebreaks;
 module.exports.hasPlayersPlayed = hasPlayersPlayed;
 
 
@@ -64,85 +65,39 @@ async function create(event, round_uuid, pairing, tournament = null){
   // console.log(pairing);
   try {
     let resultadoCreate;
-      if(pairing.player_b_uuid){
-        resultadoCreate = await Pairings.create({
-          number: pairing.number,
-          player_a_uuid: pairing.player_a_uuid,
-          player_b_uuid: pairing.player_b_uuid,
+    if(pairing.player_b_uuid){
+      resultadoCreate = await Pairings.create({
+        number: pairing.number,
+        player_a_uuid: pairing.player_a_uuid,
+        player_b_uuid: pairing.player_b_uuid,
 
-          roundUuid: round_uuid,
-        })
-      }else{
-        if(tournament){
-          if (tournament.tournament_type === "SWISS") {
-            if (pairing.have_result) {
-              console.log("have_result");
-              resultadoCreate = await Pairings.create({
-                number: pairing.number,
-                player_a_uuid: pairing.player_a_uuid,
-                player_a_result: pairing.player_a_result,
-                player_b_result: 0,
-                have_result: true,
-                is_bye: true,
+        roundUuid: round_uuid,
+      })
+    }else{
+      // Rodada sem adversário. Quem chama informa os pontos (have_result +
+      // player_a_result) e o tipo (bye_type: "PAB" = bye do emparceiramento,
+      // "ABSENT" = ausência). Sem pontos informados: 1 no suíço e 0 nos
+      // demais sistemas (folga do Schüring).
+      let is_swiss = !tournament || tournament.tournament_type === "SWISS";
+      let player_a_result = (pairing.have_result) ? pairing.player_a_result : ((is_swiss) ? 1 : 0);
+      resultadoCreate = await Pairings.create({
+        number: pairing.number,
+        player_a_uuid: pairing.player_a_uuid,
+        player_a_result: player_a_result,
+        player_b_result: 0,
+        have_result: true,
+        is_bye: true,
+        bye_type: (pairing.bye_type) ? pairing.bye_type : null,
 
-                roundUuid: round_uuid,
-              })
-            }else{
-              resultadoCreate = await Pairings.create({
-                number: pairing.number,
-                player_a_uuid: pairing.player_a_uuid,
-                player_a_result: 1,
-                player_b_result: 0,
-                is_bye: true,
-                have_result: true,
-
-                roundUuid: round_uuid,
-              })
-            }
-          }else{
-            resultadoCreate = await Pairings.create({
-              number: pairing.number,
-              player_a_uuid: pairing.player_a_uuid,
-              player_a_result: 0,
-              player_b_result: 0,
-              is_bye: true,
-              have_result: true,
-
-              roundUuid: round_uuid,
-            })
-          }
-        } else {
-          if (pairing.have_result) {
-            console.log("have_result");
-            resultadoCreate = await Pairings.create({
-              number: pairing.number,
-              player_a_uuid: pairing.player_a_uuid,
-              player_a_result: pairing.player_a_result,
-              player_b_result: 0,
-              have_result: true,
-              is_bye: true,
-
-              roundUuid: round_uuid,
-            })
-          } else {
-            resultadoCreate = await Pairings.create({
-              number: pairing.number,
-              player_a_uuid: pairing.player_a_uuid,
-              player_a_result: 1,
-              player_b_result: 0,
-              is_bye: true,
-              have_result: true,
-
-              roundUuid: round_uuid,
-            })
-          }
-        }
-      }
-      // console.log(resultadoCreate);
-      return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
-    } catch (error) {
-        console.log(error);
+        roundUuid: round_uuid,
+      })
     }
+    // console.log(resultadoCreate);
+    return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
+  } catch (error) {
+    console.log(error);
+  }
+  return { ok: 0, error: 1, message: "Não foi possível gravar o emparceiramento." };
 }
 async function Import(event, round_uuid, pairing, tournament = null) {
   // console.log("PairingsController.create");
@@ -160,6 +115,7 @@ async function Import(event, round_uuid, pairing, tournament = null) {
         player_b_wo: pairing.player_b_wo,
         have_result: pairing.have_result,
         is_bye: pairing.is_bye,
+        bye_type: (pairing.bye_type) ? pairing.bye_type : null,
 
         roundUuid: round_uuid,
       })
@@ -444,6 +400,41 @@ async function listPlayerPairings(event,tournament_uuid,player_uuid,limit_round_
       console.log(error);
   }
   return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
+}
+
+// Todos os emparceiramentos do torneio até a rodada informada, em objetos
+// simples com o número da rodada. Usado nos desempates: uma consulta só por
+// rodada, em vez de várias por jogador.
+async function listForTiebreaks(tournament_uuid, limit_round_number) {
+  try {
+    let pairings = await Pairings.findAll({
+      include: [
+        {
+          model: Rounds,
+          as: 'round',
+          required: true,
+          where: { tournamentUuid: tournament_uuid, number: { [Op.lte]: limit_round_number } }
+        }
+      ]
+    });
+    return {
+      ok: 1, error: 0, pairings: pairings.map((pairing) => ({
+        round_number: pairing.round.number,
+        player_a_uuid: pairing.player_a_uuid,
+        player_a_result: pairing.player_a_result,
+        player_a_wo: pairing.player_a_wo,
+        player_b_uuid: pairing.player_b_uuid,
+        player_b_result: pairing.player_b_result,
+        player_b_wo: pairing.player_b_wo,
+        have_result: pairing.have_result,
+        is_bye: pairing.is_bye,
+        bye_type: pairing.bye_type,
+      }))
+    };
+  } catch (error) {
+    console.log(error);
+  }
+  return { ok: 0, error: 1, message: "Não foi possível carregar os emparceiramentos do torneio." };
 }
 
 async function isAllPairingsWithResult(e,round_uuid){

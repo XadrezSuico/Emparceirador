@@ -16,6 +16,19 @@ const MIGRATIONS = [
     column: 'forfeit_win_points',
     definition: { type: Sequelize.FLOAT, allowNull: false, defaultValue: 1 },
   },
+  {
+    // Pontos do bye do emparceiramento no suíço (FIDE C.04.1 art. 3).
+    table: 'tournaments',
+    column: 'bye_points',
+    definition: { type: Sequelize.FLOAT, allowNull: false, defaultValue: 1 },
+  },
+  {
+    // Tipo da rodada sem adversário: "PAB" (bye do emparceiramento) ou "ABSENT"
+    // (ausência). Nulo nos emparceiramentos antigos.
+    table: 'pairings',
+    column: 'bye_type',
+    definition: { type: Sequelize.STRING, allowNull: true },
+  },
 ];
 
 async function runMigrations(database) {

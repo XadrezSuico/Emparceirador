@@ -560,10 +560,12 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
       if (!player_pairing) continue;
 
       if (player_pairing.pairing.is_bye || !player_pairing.pairing.player_b_uuid) {
-        // Ausências (rounds_out) também são gravadas como "bye", normalmente com 0
-        // ou 0,5 ponto. Só conta como bye recebido quando valeu o ponto inteiro;
-        // senão o jogador que faltou nunca mais poderia receber o bye.
-        if (Number(player_pairing.pairing.player_a_result) >= 1) {
+        // FIDE C.04.1 art. 4: não recebe outro bye quem já recebeu o bye do
+        // emparceiramento (qualquer que seja o valor configurado) ou marcou os
+        // pontos de uma vitória sem jogar. Ausências (rounds_out) também são
+        // gravadas sem adversário: só contam quando valeram o ponto inteiro.
+        // Dados antigos não têm bye_type: vale a regra dos pontos.
+        if (player_pairing.pairing.bye_type === "PAB" || Number(player_pairing.pairing.player_a_result) >= 1) {
           player_to_send.receivedBye = true;
         }
         continue;
@@ -609,7 +611,7 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
   for (let restrict_score_groups of [true, false]) {
     let input = buildSwissInput(players_to_send, scores, restrict_score_groups);
     try {
-      let result = Swiss(input, round_number, false, true);
+      let result = runSwiss(Swiss, input, round_number);
       if (isValidSwissResult(result, input)) {
         swiss_return = result;
         break;
@@ -675,6 +677,36 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
   }
 
   return saveSwissPairings(tournament, round_number, round_pairings);
+}
+
+// Chama a biblioteca tratando antes o jogador que não tem nenhum adversário
+// possível (todos já enfrentados ou bloqueados pela regra de cores). A
+// biblioteca deixa esse jogador fora do vetor do blossom e, quando o
+// embaralhamento interno o coloca no último índice, lança exceção (falhava ao
+// acaso, ~1 em 3 vezes, ex.: 3 jogadores na 3ª rodada). Ele só pode ficar de
+// bye, então o bye é atribuído aqui e o restante vai para a biblioteca.
+function runSwiss(Swiss, input, round_number) {
+  let isolated = input.filter((player) => !input.some((other) => other.id !== player.id && canMeet(player, other)));
+  if (isolated.length === 0) {
+    return Swiss(input, round_number, false, true);
+  }
+  if (isolated.length > 1 || input.length % 2 === 0) {
+    return null; // mais de um jogador sem adversário: não há emparceiramento válido
+  }
+  let rest = input.filter((player) => player.id !== isolated[0].id);
+  let result = (rest.length > 0) ? Swiss(rest, round_number, false, true) : [];
+  return [...result, { round: round_number, match: result.length + 1, player1: isolated[0].id, player2: null }];
+}
+
+// Mesmas restrições "duras" da biblioteca: revanche (avoid) e três cores
+// iguais seguidas (dois jogadores com "ww" ou dois com "bb" nas últimas rodadas).
+function canMeet(player, other) {
+  if (player.avoid.includes(other.id) || other.avoid.includes(player.id)) {
+    return false;
+  }
+  let last_player = player.colors.slice(-2).join('');
+  let last_other = other.colors.slice(-2).join('');
+  return !((last_player === 'ww' && last_other === 'ww') || (last_player === 'bb' && last_other === 'bb'));
 }
 
 function buildSwissInput(players_to_send, scores, restrict_score_groups) {
@@ -797,6 +829,12 @@ async function saveRoundPairings(tournament, number, pairings, build_request, pa
   return { ok: 1, error: 0, data: { number: number, uuid: round_uuid } };
 }
 
+// Pontos do bye do emparceiramento configurados no torneio (padrão 1).
+function byePoints(tournament) {
+  let points = Number(tournament.bye_points);
+  return (tournament.bye_points === null || tournament.bye_points === undefined || !Number.isFinite(points)) ? 1 : points;
+}
+
 async function saveSwissPairings(tournament, number, pairings) {
   return saveRoundPairings(tournament, number, pairings, (pairing, table_number) => {
     if (pairing.length === 3) {
@@ -808,12 +846,24 @@ async function saveSwissPairings(tournament, number, pairings) {
         player_b_uuid: null,
         have_result: true,
         player_a_result: (round_config && round_config.points) ? round_config.points : 0,
+        bye_type: "ABSENT",
+      };
+    }
+    if (!pairing[1]) {
+      // Bye do emparceiramento (número ímpar de jogadores).
+      return {
+        number: table_number,
+        player_a_uuid: pairing[0].uuid,
+        player_b_uuid: null,
+        have_result: true,
+        player_a_result: byePoints(tournament),
+        bye_type: "PAB",
       };
     }
     return {
       number: table_number,
       player_a_uuid: pairing[0].uuid,
-      player_b_uuid: (pairing[1]) ? pairing[1].uuid : null,
+      player_b_uuid: pairing[1].uuid,
     };
   });
 }
@@ -1027,8 +1077,10 @@ async function generateStandingTiebreaks(e, tournament, round) {
   let standings_request = await StandingsController.listFromRound(null, tournament.uuid, round.uuid);
   if (standings_request.ok === 1) {
     let standings = standings_request.standings;
+    // Calculado uma vez por rodada (antes eram várias consultas por jogador).
+    let context = await TiebreaksController.createContext(tournament, round, standings);
     for (let standing of standings) {
-      standing.tiebreaks = await TiebreaksController.generateTiebreaks(standing);
+      standing.tiebreaks = await TiebreaksController.generateTiebreaks(standing, context);
       await StandingsController.update(null, standing);
     }
   }

@@ -43,6 +43,13 @@ const Tournaments = database.define('tournaments', {
     type: Sequelize.FLOAT,
     defaultValue: 1,
     allowNull: false
+  },
+  // Pontos do bye do emparceiramento no suíço (FIDE C.04.1 art. 3: vitória,
+  // salvo regulamento em contrário). Também adicionada por app/db/migrations.js.
+  bye_points: {
+    type: Sequelize.FLOAT,
+    defaultValue: 1,
+    allowNull: false
   }
 })
 

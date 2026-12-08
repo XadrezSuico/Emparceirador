@@ -16,9 +16,12 @@
       <tbody>
         <tr *ngFor="let pairing of pairings; let i = index">
           <td>{{(pairing.is_bye) ? "-" : pairing.number}}</td>
-          <td>{{pairing.player_a.name}} [{{getPoints(pairing.player_a)}}]</td>
+          <td>({{pairing.player_a.start_number}}) {{pairing.player_a.name}} [{{getPoints(pairing.player_a)}}]</td>
           <td>{{getPairingResult(pairing)}}</td>
-          <td>{{ ((pairing.is_bye) ? 'BYE' : pairing.player_b.name.concat(" [").concat(getPoints(pairing.player_b)).concat("]")) }}</td>
+          <td>
+            <ng-container *ngIf="pairing.is_bye">{{(pairing.bye_type === 'ABSENT') ? 'AUSENTE' : 'BYE'}}</ng-container>
+            <ng-container *ngIf="!pairing.is_bye">({{pairing.player_b?.start_number}}) {{pairing.player_b?.name}} [{{getPoints(pairing.player_b)}}]</ng-container>
+          </td>
         </tr>
       </tbody>
     </table>

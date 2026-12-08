@@ -137,6 +137,20 @@
                   resultados já lançados não são alterados.
                 </small>
               </div>
+              <div class="form-group" *ngIf="tournament_edit.tournament_type === 'SWISS'">
+                <label for="bye_points">Pontos do bye:</label>
+                <select name="bye_points" id="bye_points" class="form-select"
+                  [(ngModel)]="tournament_edit.bye_points">
+                  <option [ngValue]="1">1 ponto (padrão FIDE)</option>
+                  <option [ngValue]="0.5">1/2 ponto</option>
+                  <option [ngValue]="0">0 ponto</option>
+                </select>
+                <small class="form-text text-muted">
+                  Com número ímpar de jogadores, um deles fica sem adversário na rodada (bye) e recebe estes pontos.
+                  Ninguém recebe o bye duas vezes. Vale para as rodadas emparceiradas a partir da alteração.
+                  Para um jogador que vai faltar, use “Rodadas Habilitadas” na edição do jogador.
+                </small>
+              </div>
               <div class="row">
                 <div class="col-md-6">
                   <table class="table table-striped">

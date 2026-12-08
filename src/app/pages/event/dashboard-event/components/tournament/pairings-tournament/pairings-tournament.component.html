@@ -49,9 +49,12 @@
   <tbody>
     <tr *ngFor="let pairing of pairings; let i = index" (click)="selectRow(i)" [ngClass]="i == row_selected ? 'row-selected' : ''">
       <td>{{(pairing.is_bye) ? "-" : pairing.number}}</td>
-      <td>{{pairing.player_a.name}} [{{getPoints(pairing.player_a,selected_round_number)}}]</td>
+      <td><span class="text-muted" title="Número inicial">({{pairing.player_a.start_number}})</span> {{pairing.player_a.name}} [{{getPoints(pairing.player_a,selected_round_number)}}]</td>
       <td>{{getPairingResult(pairing)}}</td>
-      <td>{{ ((pairing.is_bye) ? 'BYE' : pairing.player_b.name.concat(" [").concat(getPoints(pairing.player_b,selected_round_number)).concat("]")) }}</td>
+      <td>
+        <ng-container *ngIf="pairing.is_bye">{{(pairing.bye_type === 'ABSENT') ? 'AUSENTE' : 'BYE'}}</ng-container>
+        <ng-container *ngIf="!pairing.is_bye"><span class="text-muted" title="Número inicial">({{pairing.player_b?.start_number}})</span> {{pairing.player_b?.name}} [{{getPoints(pairing.player_b,selected_round_number)}}]</ng-container>
+      </td>
     </tr>
   </tbody>
 

@@ -15,6 +15,7 @@ module.exports.convertToExport = async (pairing, table_start_number = 1) => {
     player_b_wo: pairing.player_b_wo,
     have_result: pairing.have_result,
     is_bye: pairing.is_bye,
+    bye_type: (pairing.bye_type) ? pairing.bye_type : null,
     round_uuid: pairing.roundUuid,
   }
 }
@@ -40,6 +41,7 @@ module.exports.convertToFile = async (pairing) => {
     player_b_wo: pairing.player_b_wo,
     have_result: pairing.have_result,
     is_bye: pairing.is_bye,
+    bye_type: (pairing.bye_type) ? pairing.bye_type : null,
     round_uuid: pairing.round_uuid,
   }
 }

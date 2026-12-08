@@ -2,7 +2,7 @@ const CategoryDTO = require("./category.dto")
 const EventDTO = require("./event.dto")
 const RoundDTO = require("./round.dto")
 
-// Pontos da vitória por W.O.: 1 por padrão (inclusive em arquivos antigos).
+// Pontos da vitória por W.O. e do bye: 1 por padrão (inclusive em arquivos antigos).
 function forfeitWinPoints(value) {
   return (value === null || value === undefined || value === '') ? 1 : Number(value);
 }
@@ -17,6 +17,7 @@ module.exports.convertToExport = async (tournament) => {
     ordering_sequence: (tournament.ordering_sequence) ? tournament.ordering_sequence : [],
     tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
     forfeit_win_points: forfeitWinPoints(tournament.forfeit_win_points),
+    bye_points: forfeitWinPoints(tournament.bye_points),
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     event: (tournament.event) ? await EventDTO.convertToExport(tournament.event) : null,
     event_uuid: tournament.eventUuid,
@@ -46,6 +47,7 @@ module.exports.convertToFile = async (tournament) => {
     ordering_sequence: (tournament.ordering_sequence) ? tournament.ordering_sequence : [],
     tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
     forfeit_win_points: forfeitWinPoints(tournament.forfeit_win_points),
+    bye_points: forfeitWinPoints(tournament.bye_points),
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     rounds: (tournament.rounds) ? await RoundDTO.convertToExportList(tournament.rounds) : [],
   }

@@ -36,6 +36,13 @@ const Tournaments = database.define('tournaments', {
   tiebreaks: {
     type: Sequelize.JSON,
     allowNull: true
+  },
+  // Pontos da vitória por W.O. (regulamento do torneio). Coluna adicionada por
+  // app/db/migrations.js em bancos antigos.
+  forfeit_win_points: {
+    type: Sequelize.FLOAT,
+    defaultValue: 1,
+    allowNull: false
   }
 })
 

@@ -36,6 +36,12 @@ module.exports.update = update;
 module.exports.getPlayerPoints = getPlayerPoints;
 module.exports.remove = remove;
 
+// Pontos da vitória por W.O.: 0, 0,5 ou 1 (padrão 1, também para arquivos antigos).
+function normalizeForfeitWinPoints(value) {
+  let points = Number(value);
+  return ([0, 0.5, 1].includes(points) && value !== null && value !== undefined && value !== '') ? points : 1;
+}
+
 async function need_export(tournament_uuid) {
   let tournament_request = await get(null, tournament_uuid);
   if (tournament_request.ok === 1) {
@@ -55,6 +61,7 @@ async function create(event, event_uuid, tournament, is_import = false){
         eventUuid: event_uuid,
         ordering_sequence: (tournament.ordering_sequence) ? tournament.ordering_sequence : [],
         tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
+        forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
       })
       // console.log(resultadoCreate);
 
@@ -81,6 +88,7 @@ async function Import(event, event_uuid, tournament, is_import = false) {
       eventUuid: event_uuid,
       ordering_sequence: (tournament.ordering_sequence) ? tournament.ordering_sequence : [],
       tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
+      forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
     })
     // console.log(resultadoCreate);
 
@@ -177,6 +185,7 @@ async function update(e,uuid,tournament){
         table_start_number: (tournament.table_start_number) ? tournament.table_start_number : 1,
         ordering_sequence: tournament.ordering_sequence,
         tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
+        forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
       },{
         where:{
           uuid:uuid

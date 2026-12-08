@@ -124,6 +124,19 @@
                 <input type="text" name="table_start_number" id="table_start_number" class="form-control"
                   [(ngModel)]="tournament_edit.table_start_number" />
               </div>
+              <div class="form-group">
+                <label for="forfeit_win_points">Pontos da vitória por W.O.:</label>
+                <select name="forfeit_win_points" id="forfeit_win_points" class="form-select"
+                  [(ngModel)]="tournament_edit.forfeit_win_points">
+                  <option [ngValue]="1">1 ponto (padrão)</option>
+                  <option [ngValue]="0.5">1/2 ponto</option>
+                  <option [ngValue]="0">0 ponto</option>
+                </select>
+                <small class="form-text text-muted">
+                  Conforme o regulamento do torneio. Vale para os W.O. lançados a partir da alteração;
+                  resultados já lançados não são alterados.
+                </small>
+              </div>
               <div class="row">
                 <div class="col-md-6">
                   <table class="table table-striped">

@@ -13,6 +13,9 @@ export interface Tournament{
   rounds_number?:number;
   table_start_number?:number;
 
+  // Pontos da vitória por W.O. (0, 0.5 ou 1; padrão 1).
+  forfeit_win_points?:number;
+
   event_uuid?:string;
 
   tiebreaks?:Array<Tiebreak>;

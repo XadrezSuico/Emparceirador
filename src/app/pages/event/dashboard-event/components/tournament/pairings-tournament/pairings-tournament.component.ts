@@ -384,11 +384,18 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
       }
     }
   }
+  // Pontos da vitória por W.O. definidos no torneio (padrão 1).
+  forfeitWinPoints(): number {
+    let points = this.tournament ? this.tournament.forfeit_win_points : null;
+    return (points === null || points === undefined) ? 1 : Number(points);
+  }
+
+  // player_a/player_b: 1 = vencedor por W.O., 0 = ausente.
   async setResultWO(player_a,player_b){
     if(this.row_selected >= 0 && this.row_selected < this.pairings.length){
       if(!this.pairings[this.row_selected].is_bye){
-        this.pairings[this.row_selected].player_a_result = player_a;
-        this.pairings[this.row_selected].player_b_result = player_b;
+        this.pairings[this.row_selected].player_a_result = (player_a) ? this.forfeitWinPoints() : 0;
+        this.pairings[this.row_selected].player_b_result = (player_b) ? this.forfeitWinPoints() : 0;
         this.pairings[this.row_selected].player_a_wo = (player_a) ? false : true;
         this.pairings[this.row_selected].player_b_wo = (player_b) ? false : true;
         this.pairings[this.row_selected].have_result = true;

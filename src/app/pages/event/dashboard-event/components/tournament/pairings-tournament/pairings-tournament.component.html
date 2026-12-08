@@ -31,9 +31,9 @@
 <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0,0)" *ngIf="pointsButtonsEnabled()"
   ngbTooltip="Partida jogada em que nenhum dos dois pontua (ex.: ambos punidos pelo árbitro). Atalho: 7" placement="bottom" container="body">0 | 0</button>
 <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(1,0)" *ngIf="pointsButtonsEnabled()"
-  ngbTooltip="W.O. das Negras: o jogador de Negras não compareceu. Brancas recebem 1 ponto e Negras 0. Partidas por W.O. não entram no cálculo de Buchholz e Sonneborn-Berger. Atalho: 4" placement="bottom" container="body">+ | -</button>
+  ngbTooltip="W.O. das Negras: o jogador de Negras não compareceu. Brancas recebem {{forfeitWinPoints()}} ponto(s) (configurável no torneio) e Negras 0. Pelas regras FIDE, a partida não conta como jogada: os dois podem se enfrentar de novo. Atalho: 4" placement="bottom" container="body">+ | -</button>
 <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,1)" *ngIf="pointsButtonsEnabled()"
-  ngbTooltip="W.O. das Brancas: o jogador de Brancas não compareceu. Negras recebem 1 ponto e Brancas 0. Partidas por W.O. não entram no cálculo de Buchholz e Sonneborn-Berger. Atalho: 5" placement="bottom" container="body">- | +</button>
+  ngbTooltip="W.O. das Brancas: o jogador de Brancas não compareceu. Negras recebem {{forfeitWinPoints()}} ponto(s) (configurável no torneio) e Brancas 0. Pelas regras FIDE, a partida não conta como jogada: os dois podem se enfrentar de novo. Atalho: 5" placement="bottom" container="body">- | +</button>
 <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,0)" *ngIf="pointsButtonsEnabled()"
   ngbTooltip="W.O. duplo: nenhum dos dois jogadores compareceu. Ambos ficam com 0 ponto. Atalho: 6" placement="bottom" container="body">- | -</button>
 

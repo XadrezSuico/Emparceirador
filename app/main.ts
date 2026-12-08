@@ -203,6 +203,8 @@ const import_export_controller = require("./controllers/import-export.controller
 
 // Todos os handlers passam por aqui: o front sempre recebe { ok, error, message }.
 const { wrapIpcMain } = require("./helpers/ipc.helper")
+const database = require("./db/db")
+const { runMigrations } = require("./db/migrations")
 const safeIpcMain = wrapIpcMain(ipcMain, ["controller.import-export."])
 
 try {
@@ -215,6 +217,16 @@ try {
 
 
     setTimeout(async () =>{
+      // Cria/atualiza as tabelas antes de qualquer consulta (colunas novas em
+      // bancos antigos). Ver app/db/migrations.js.
+      try {
+        const applied = await runMigrations(database)
+        if (applied.length > 0) console.log("Migrações aplicadas: ".concat(applied.join(", ")))
+      } catch (error) {
+        console.log("Erro ao migrar o banco de dados:")
+        console.log(error)
+      }
+
       ipcMain.on('set-title', setTitle)
       event_controller.setEvents(safeIpcMain)
       tournament_controller.setEvents(safeIpcMain)

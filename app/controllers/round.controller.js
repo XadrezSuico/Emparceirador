@@ -569,6 +569,18 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
         continue;
       }
 
+      // Partida decidida por W.O. (regras FIDE, C.04.2 art. 3.4 e 3.5): não conta
+      // como jogada. Os dois podem se enfrentar de novo e a cor dessa rodada não
+      // entra no histórico de cores. Pelo C.04.1 art. 4, quem já marcou os pontos
+      // de uma vitória sem jogar (vitória por W.O.) não recebe o bye.
+      if (player_pairing.pairing.player_a_wo || player_pairing.pairing.player_b_wo) {
+        let own_result = (player_pairing.place === "a") ? player_pairing.pairing.player_a_result : player_pairing.pairing.player_b_result;
+        if (Number(own_result) >= 1) {
+          player_to_send.receivedBye = true;
+        }
+        continue;
+      }
+
       let opponent_uuid = (player_pairing.place === "a") ? player_pairing.pairing.player_b_uuid : player_pairing.pairing.player_a_uuid;
       let opponent_id = id_by_uuid[opponent_uuid];
       if (opponent_id && !player_to_send.avoid.includes(opponent_id)) {

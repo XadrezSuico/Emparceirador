@@ -35,9 +35,27 @@ function appIconPath(): string {
   return fs.existsSync(dev) ? dev : path.join(__dirname, 'assets/xs-e.png');
 }
 
+// Janelas da interface: isoladas do Node e do Electron. A interface só fala com o
+// processo principal pelo preload (app/preload.ts), nos canais do programa.
+function interfaceWebPreferences() {
+  return {
+    preload: path.join(__dirname, 'preload.js'),
+    nodeIntegration: false,
+    contextIsolation: true,
+    sandbox: true,
+  };
+}
+
+// A interface não abre janelas novas nem sai das páginas do próprio programa.
+function lockNavigation(window: BrowserWindow): void {
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('file:') && !url.startsWith('http://localhost:4200')) event.preventDefault();
+  });
+}
+
 let size;
 let browser_window_opts;
-let browser_window_pdf_opts;
 let pdf_window;
 
 
@@ -45,33 +63,18 @@ let pdf_window;
 function createWindow(): BrowserWindow {
   size = screen.getPrimaryDisplay().workAreaSize;
 
-  browser_window_pdf_opts = {
-    show: true,
-    x: 0,
-    y: 0,
-    width: size.width,
-    height: size.height,
-    webPreferences: {
-      nodeIntegration: true,
-      allowRunningInsecureContent: (serve),
-      contextIsolation: false,  // false if you want to run e2e test with Spectron
-    },
-  }
   browser_window_opts = {
     x: 0,
     y: 0,
     width: size.width,
     height: size.height,
-    webPreferences: {
-      nodeIntegration: true,
-      allowRunningInsecureContent: (serve),
-      contextIsolation: false,  // false if you want to run e2e test with Spectron
-    },
+    webPreferences: interfaceWebPreferences(),
     icon: appIconPath(),
   }
 
   // Create the browser window.
   win = new BrowserWindow(browser_window_opts);
+  lockNavigation(win);
 
   if (serve) {
     const debug = require('electron-debug');
@@ -101,12 +104,9 @@ function createWindow(): BrowserWindow {
 function createPdfWindow(): BrowserWindow {
   let window_to_PDF = new BrowserWindow({
     show: false,
-    webPreferences: {
-      nodeIntegration: true,
-      allowRunningInsecureContent: (serve),
-      contextIsolation: false,  // false if you want to run e2e test with Spectron
-    },
+    webPreferences: interfaceWebPreferences(),
   });//to just open the browser in background
+  lockNavigation(window_to_PDF);
 
   if (!fs.existsSync(path.join(app.getPath('userData'), '__temp_reports'))) {
     fs.mkdirSync(path.join(app.getPath('userData'), '__temp_reports'));

@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const Pairings = require('../models/pairing.model');
 const { ipcMain } = require('electron');
+const { afterCommit } = require('../db/transaction');
 
 const PlayersController = require('./player.controller');
 const RoundsController = require('./round.controller');
@@ -54,6 +55,8 @@ module.exports.hasPlayersPlayed = hasPlayersPlayed;
 
 
 async function need_export(pairing_uuid) {
+  // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
+  if (afterCommit("pairing:".concat(pairing_uuid), () => need_export(pairing_uuid))) return;
   let pairing_request = await get(null, pairing_uuid);
   // console.log(pairing_request);
   if (pairing_request.ok === 1) {

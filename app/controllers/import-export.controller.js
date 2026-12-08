@@ -1,6 +1,7 @@
 const { dialog, BrowserWindow, ipcMain } = require('electron')
 const crypto = require('crypto')
 const fs = require('fs')
+const { afterCommit, withTransaction } = require('../db/transaction');
 
 const { uuid } = require('uuidv4');
 
@@ -85,21 +86,24 @@ async function import_event(e, file_path, data) {
 
           let event_request = await EventsController.get(null,file_obj.event.uuid);
           if (event_request.ok === 0 || (event_request.ok === 1 && data_request.is_replace_confirmed)){
-            if(event_request.ok === 1){
-              await EventsController.remove(null,file_obj.event.uuid);
-            }
+            // Substituição e importação numa só transação: se a importação
+            // falhar, o evento antigo continua no banco como estava.
+            let import_result = await withTransaction(async () => {
+              if(event_request.ok === 1){
+                await EventsController.remove(null,file_obj.event.uuid);
+              }
 
-            // console.log(file_obj.event);
+              // console.log(file_obj.event);
 
-            let ids = await checkIds(file_obj.event);
+              let ids = await checkIds(file_obj.event);
 
-            let file_event_obj = file_obj.event;
+              let file_event_obj = file_obj.event;
 
-            file_event_obj.uuid = ids[file_event_obj.uuid];
-            file_event_obj.file_path = file_path;
+              file_event_obj.uuid = ids[file_event_obj.uuid];
+              file_event_obj.file_path = file_path;
 
-            let new_event_request = await EventsController.import(null, file_event_obj, true);
-            if (new_event_request.ok === 1){
+              let new_event_request = await EventsController.import(null, file_event_obj, true);
+              if (new_event_request.ok !== 1) return new_event_request;
               // console.log("new_event_request");
               for(let tournament_obj of file_event_obj.tournaments){
                 tournament_obj.uuid = ids[tournament_obj.uuid];
@@ -139,7 +143,7 @@ async function import_event(e, file_path, data) {
                   }
 
                   let first_round = await RoundsController.getByNumber(null, tournament_obj.uuid, 1);
-                  if (first_round === 1) {
+                  if (first_round && first_round.ok === 1) {
                     console.log("first_round");
                     let update_standings_request = await RoundsController.updateStandings(null,first_round.round.uuid);
                     console.log("update_standings_request");
@@ -147,10 +151,14 @@ async function import_event(e, file_path, data) {
                 }
               }
 
+              return { ok: 1, error: 0, uuid: file_event_obj.uuid };
+            });
+
+            if (import_result.ok === 1){
               if (ipcMain.webContents) {
-                ipcMain.webContents.send("controllers.events.imported", {uuid:file_event_obj.uuid});
+                ipcMain.webContents.send("controllers.events.imported", {uuid:import_result.uuid});
               } else {
-                BrowserWindow.getFocusedWindow().webContents.send("controllers.events.imported", { uuid: file_event_obj.uuid });
+                BrowserWindow.getFocusedWindow().webContents.send("controllers.events.imported", { uuid: import_result.uuid });
               }
             }
           }else{
@@ -211,11 +219,13 @@ async function import_event(e, file_path, data) {
       console.log("file_path null")
     }
   } catch (error) {
-    return console.log(err);
+    return console.log(error);
   }
 }
 
 async function export_event(event_uuid){
+  // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
+  if (afterCommit("export:".concat(event_uuid), () => export_event(event_uuid))) return;
   let event_request = await EventsController.get(null,event_uuid);
   if(event_request.ok === 1){
     let event = event_request.event;

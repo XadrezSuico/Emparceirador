@@ -6,10 +6,16 @@ const StandingsController = require("./standing.controller")
 const PairingsController = require("./pairing.controller")
 
 const Events = require('../models/event.model');
+const { withTransaction } = require('../db/transaction');
 
 module.exports.remove = remove;
 
+// Apaga o evento inteiro numa transação: se falhar no meio, nada é apagado.
 async function remove(uuid) {
+  return withTransaction(() => removeSteps(uuid));
+}
+
+async function removeSteps(uuid) {
   try {
     let event = await Events.findByPk(uuid);
     let tournaments_request = await TournamentsController.listFromEvent(null,uuid);

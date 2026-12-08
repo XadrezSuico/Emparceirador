@@ -4,6 +4,7 @@ const Categories = require('../models/category.model');
 const Events = require('../models/event.model');
 
 const { ipcMain } = require('electron');
+const { afterCommit } = require('../db/transaction');
 const { uuid } = require('uuidv4');
 
 const PairingsController = require('./pairing.controller');
@@ -49,6 +50,8 @@ function normalizeByePoints(value) {
 }
 
 async function need_export(tournament_uuid) {
+  // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
+  if (afterCommit("tournament:".concat(tournament_uuid), () => need_export(tournament_uuid))) return;
   let tournament_request = await get(null, tournament_uuid);
   if (tournament_request.ok === 1) {
     ipcMain.emit("controller.events.need_export", tournament_request.tournament.event_uuid);

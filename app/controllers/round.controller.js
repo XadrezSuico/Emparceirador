@@ -1,6 +1,7 @@
 const database = require('../db/db');
 const Rounds = require('../models/round.model');
 const { ipcMain } = require('electron');
+const { afterCommit, withTransaction } = require('../db/transaction');
 const { uuid } = require('uuidv4');
 
 const PlayersController = require('../controllers/player.controller');
@@ -52,6 +53,8 @@ module.exports.remove = remove;
 
 
 async function need_export(rounds_uuid) {
+  // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
+  if (afterCommit("round:".concat(rounds_uuid), () => need_export(rounds_uuid))) return;
   let round_request = await get(null, rounds_uuid);
   if (round_request.ok === 1) {
     ipcMain.emit("controller.tournaments.need_export", round_request.round.tournament_uuid);
@@ -302,18 +305,17 @@ async function generateRound(e,tournament_uuid){
       return { ok: 0, error: 1, message: "É necessário ter pelo menos 2 jogadores cadastrados para emparceirar." };
     }
 
-    let retorno;
-    switch(tournament.tournament_type){
-      case "SWISS":
-        retorno = await generateRoundSwiss(tournament);
-        break;
-      case "SCHURING":
-        retorno = await generateSchuringTournament(tournament);
-        break;
-      default:
-        return { ok: 0, error: 1, message: "Tipo de torneio não suportado para emparceiramento." };
+    if (tournament.tournament_type !== "SWISS" && tournament.tournament_type !== "SCHURING") {
+      return { ok: 0, error: 1, message: "Tipo de torneio não suportado para emparceiramento." };
     }
-    return (retorno) ? retorno : { ok: 0, error: 1, message: "Não foi possível emparceirar a rodada." };
+    // Rodada, emparceiramentos e classificação são gravados juntos: se algo
+    // falhar no meio, nada fica gravado (no Schüring, nenhuma das rodadas).
+    return await withTransaction(async () => {
+      let result = (tournament.tournament_type === "SWISS")
+        ? await generateRoundSwiss(tournament)
+        : await generateSchuringTournament(tournament);
+      return (result) ? result : { ok: 0, error: 1, message: "Não foi possível emparceirar a rodada." };
+    });
   } catch (error) {
     console.log(error);
     return { ok: 0, error: 1, message: "Erro ao emparceirar a rodada: ".concat((error && error.message) ? error.message : String(error)) };
@@ -321,8 +323,12 @@ async function generateRound(e,tournament_uuid){
 }
 
 async function unPairRound(e, tournament_uuid, round_number) {
-  // console.log("unPairRound");
-  let retorno_tournament = await TournamentsController.get(e, tournament_uuid);
+  // Apaga classificação, emparceiramentos e rodada(s) juntos.
+  return withTransaction(() => unPairRoundSteps(tournament_uuid, round_number));
+}
+
+async function unPairRoundSteps(tournament_uuid, round_number) {
+  let retorno_tournament = await TournamentsController.get(null, tournament_uuid);
   if (retorno_tournament.ok === 1) {
     let tournament = retorno_tournament.tournament;
 
@@ -330,9 +336,14 @@ async function unPairRound(e, tournament_uuid, round_number) {
       let last_round_request = await getLastRound(null, tournament_uuid);
       if (last_round_request.ok === 1) {
         if (last_round_request.round.number === round_number) {
-          await StandingsController.removeByRound(null, last_round_request.round.uuid);
-          await PairingsController.removeByRound(null, last_round_request.round.uuid);
-          await remove(null, last_round_request.round.uuid);
+          let steps = [
+            await StandingsController.removeByRound(null, last_round_request.round.uuid),
+            await PairingsController.removeByRound(null, last_round_request.round.uuid),
+            await remove(null, last_round_request.round.uuid),
+          ];
+          if (steps.some(step => !step || step.ok !== 1)) {
+            return { ok: 0, error: 1, message: "Não foi possível desemparceirar a rodada. Nenhuma alteração foi mantida." };
+          }
 
 
           ipcMain.emit("controller.tournaments.need_export", last_round_request.round.tournament_uuid);
@@ -776,20 +787,8 @@ function isValidSwissResult(result, players_input) {
   return seen.size === players_count && byes === players_count % 2;
 }
 
-// Remove classificação, emparceiramentos e a própria rodada. Usado para não deixar
-// uma rodada gravada pela metade quando algo falha no meio do emparceiramento.
-async function rollbackRound(round_uuid) {
-  try {
-    await StandingsController.removeByRound(null, round_uuid);
-    await PairingsController.removeByRound(null, round_uuid);
-    await remove(null, round_uuid);
-  } catch (error) {
-    console.log("Falha ao desfazer a rodada ".concat(round_uuid));
-    console.log(error);
-  }
-}
-
-// Cria a rodada e seus emparceiramentos; se qualquer passo falhar, desfaz tudo.
+// Cria a rodada e seus emparceiramentos. Roda dentro da transação de
+// generateRound: se devolver ok 0, nada do que foi gravado é mantido.
 // build_request(pairing, table_number) devolve o objeto enviado ao PairingsController.create.
 async function saveRoundPairings(tournament, number, pairings, build_request, pairing_tournament = null) {
   let round_check = await getByNumber(null, tournament.uuid, number);
@@ -822,7 +821,6 @@ async function saveRoundPairings(tournament, number, pairings, build_request, pa
     }
   } catch (error) {
     console.log(error);
-    await rollbackRound(round_uuid);
     return { ok: 0, error: 1, message: "Não foi possível gravar a rodada ".concat(String(number)).concat(": ").concat(error.message).concat(". Nenhuma alteração foi mantida.") };
   }
 
@@ -879,9 +877,8 @@ async function generateSchuringTournament(tournament){
   let players = [...players_request.players];
   let robinjs_rounds = bergerRounds(players);
 
-  // No Schüring todas as rodadas são geradas de uma vez: se uma falhar,
-  // as anteriores também são desfeitas.
-  let created_rounds = [];
+  // No Schüring todas as rodadas são geradas de uma vez, na mesma transação:
+  // se uma falhar, as anteriores também são desfeitas.
   let round_number = 1;
   let last_result = null;
   for (let robinjs_round of robinjs_rounds){
@@ -900,12 +897,8 @@ async function generateSchuringTournament(tournament){
 
     last_result = await saveSchuringPairings(tournament, round_number, pairings);
     if (!last_result || last_result.ok !== 1) {
-      for (let round_uuid of created_rounds.reverse()) {
-        await rollbackRound(round_uuid);
-      }
       return (last_result) ? last_result : { ok: 0, error: 1, message: "Não foi possível emparceirar o torneio." };
     }
-    created_rounds.push(last_result.data.uuid);
     round_number++;
   }
 
@@ -960,15 +953,24 @@ async function canGenerateNewRound(e, tournament_uuid){
 }
 
 async function updateStandingsFromTournament(e, tournament_uuid, from_number, limit_number = null){
+  return withTransaction(async () => {
   let first_round_request = await getByNumber(null, tournament_uuid, from_number);
   if(first_round_request.ok === 1){
     let update_standings_request = await updateStandings(null,first_round_request.round.uuid, limit_number);
+    if (!update_standings_request || update_standings_request.ok !== 1) return update_standings_request;
     return { ok: 1, error: 0 };
   }
   return {ok:0,error:1,message:"Não há rodadas"};
+  });
 }
 
 async function updateStandings(e,round_uuid, limit_number = null){
+  // A classificação da rodada é apagada e recalculada: numa transação, uma
+  // falha no meio não deixa a rodada sem classificação.
+  return withTransaction(() => updateStandingsSteps(round_uuid, limit_number));
+}
+
+async function updateStandingsSteps(round_uuid, limit_number = null){
   if(round_uuid){
     console.log("updateStandings: ".concat(round_uuid))
     let round_request = await get(null,round_uuid);

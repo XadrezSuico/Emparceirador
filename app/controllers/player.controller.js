@@ -2,6 +2,7 @@ const database = require('../db/db');
 const fs = require('fs');
 const path = require('path');
 const { ipcMain } = require('electron');
+const { afterCommit, withTransaction } = require('../db/transaction');
 const { uuid } = require('uuidv4');
 
 const Players = require('../models/player.model');
@@ -109,6 +110,8 @@ function duplicatedNameMessage(player) {
 }
 
 async function need_export(player_uuid) {
+  // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
+  if (afterCommit("player:".concat(player_uuid), () => need_export(player_uuid))) return;
   let player_request = await get(null, player_uuid);
   if (player_request.ok === 1) {
     ipcMain.emit("controller.tournaments.need_export", player_request.player.tournament_uuid);
@@ -577,6 +580,12 @@ async function generateReport(e, tournament_uuid){
 }
 
 async function reorderPlayers(e,tournament_uuid) {
+  // Zera e regrava os números iniciais numa transação: se falhar no meio, os
+  // números antigos ficam como estavam.
+  return withTransaction(() => reorderPlayersSteps(e, tournament_uuid));
+}
+
+async function reorderPlayersSteps(e,tournament_uuid) {
   try {
     let retorno_tournament = await TournamentsController.get(null,tournament_uuid);
     if(retorno_tournament.ok === 1){
@@ -592,11 +601,12 @@ async function reorderPlayers(e,tournament_uuid) {
 
         let retorno_players_to_order = await listFromTournament(e,tournament_uuid,tournament.ordering_sequence);
 
-        if(retorno_players_to_order.ok === 1){
-          let i = 1;
-          for(let player of retorno_players_to_order.players){
-            await Players.update({ start_number: i++ }, { where: { uuid: player.uuid } });
-          }
+        if(retorno_players_to_order.ok !== 1){
+          return { ok: 0, error: 1, message: "Não foi possível ordenar os jogadores." };
+        }
+        let i = 1;
+        for(let player of retorno_players_to_order.players){
+          await Players.update({ start_number: i++ }, { where: { uuid: player.uuid } });
         }
         ipcMain.emit("controller.tournaments.need_export", tournament_uuid);
       }

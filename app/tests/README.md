@@ -16,7 +16,14 @@ npm test
 ```
 
 Usa o executor nativo do Node (`node --test`, Node 18 ou superior), sem dependências
-extras. O CI roda esses testes a cada push/PR na `master`
+extras.
+
+Para rodar num arquivo SQLite, como no programa (lá as transações usam uma conexão
+própria), aponte `XZ_TEST_DB` para um arquivo temporário que ainda não exista:
+
+```bash
+XZ_TEST_DB=/tmp/xz-teste.sqlite node --test tests/transaction.test.js
+``` O CI roda esses testes a cada push/PR na `master`
 (`.github/workflows/backend-tests.yml`).
 
 > **Atenção:** `npm ci` dentro de `app/` compila o `sqlite3` para o Node do sistema.

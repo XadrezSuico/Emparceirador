@@ -11,6 +11,7 @@ const EventDeleteController = require("./event-delete.controller");
 
 const dateHelper = require("../helpers/date.helper");
 const { ipcMain } = require('electron');
+const { afterCommit } = require('../db/transaction');
 
 module.exports.setEvents = (ipcMain) => {
   ipcMain.handle('controller.events.listAll', listAll)
@@ -32,6 +33,8 @@ module.exports.remove = remove
 module.exports.listAll = listAll
 
 async function need_export(event_uuid) {
+  // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
+  if (afterCommit("event:".concat(event_uuid), () => need_export(event_uuid))) return;
   let event_request = await get(null, event_uuid);
   if (event_request.ok === 1) {
     ipcMain.emit("controller.import-export.export_event", event_uuid);

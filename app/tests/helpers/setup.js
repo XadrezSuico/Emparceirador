@@ -8,7 +8,14 @@ const Sequelize = require('sequelize');
 
 const APP_DIR = path.join(__dirname, '..', '..');
 
-const database = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false });
+// XZ_TEST_DB=caminho/arquivo.sqlite roda os testes num arquivo, como no programa
+// (lá as transações usam uma conexão separada; em memória a conexão é uma só).
+const database = new Sequelize({
+  dialect: 'sqlite',
+  storage: process.env.XZ_TEST_DB || ':memory:',
+  logging: false,
+  retry: { max: 10, match: [/SQLITE_BUSY/] },
+});
 
 // app/db/db.js grava em app.getPath('userData'); nos testes usamos o banco em memória.
 const dbPath = require.resolve(path.join(APP_DIR, 'db', 'db.js'));

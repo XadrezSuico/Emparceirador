@@ -2,6 +2,7 @@ const database = require('../db/db');
 const Categories = require('../models/category.model');
 const Players = require('../models/player.model');
 const { ipcMain } = require('electron');
+const { afterCommit } = require('../db/transaction');
 
 const { uuid } = require('uuidv4');
 
@@ -53,6 +54,8 @@ async function ensureDefaultCategory(e, tournament_uuid) {
 }
 
 async function need_export(category_uuid){
+  // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
+  if (afterCommit("category:".concat(category_uuid), () => need_export(category_uuid))) return;
   let category_request = await get(null,category_uuid);
   if (category_request.ok === 1) {
     ipcMain.emit("controller.tournaments.need_export", category_request.category.tournament_uuid);

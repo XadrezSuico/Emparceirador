@@ -17,6 +17,7 @@ const Categories = require('../models/category.basic.model');
 
 // Tabelas de Berger da FIDE (C.05). A robin-js não as seguia.
 const { bergerRounds } = require('../helpers/berger.helper');
+const swissRules = require('../helpers/swiss-rules.helper');
 
 module.exports.setEvents = (ipcMain) => {
   database.sync();
@@ -299,6 +300,16 @@ async function generateRound(e,tournament_uuid){
     if (tournament.tournament_type !== "SWISS" && tournament.tournament_type !== "SCHURING") {
       return { ok: 0, error: 1, message: "Tipo de torneio não suportado para emparceiramento." };
     }
+    if (tournament.tournament_type === "SWISS") {
+      // Conferido antes da 1ª rodada (planejamento). Depois, partidas por W.O.
+      // não contam como jogadas e podem permitir rodadas além desse limite; se o
+      // emparceiramento travar, a mensagem de generateAnotherRoundSwiss explica.
+      let rounds_count = await getRoundsCount(null, tournament_uuid);
+      if (rounds_count && rounds_count.ok === 1 && rounds_count.count === 0) {
+        let rounds_problem = swissRules.roundsNumberProblem(tournament.rounds_number, retorno_players.players.length);
+        if (rounds_problem) return { ok: 0, error: 1, message: rounds_problem };
+      }
+    }
     // Rodada, emparceiramentos e classificação são gravados juntos: se algo
     // falhar no meio, nada fica gravado (no Schüring, nenhuma das rodadas).
     return await withTransaction(async () => {
@@ -523,6 +534,8 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
       id: id,
       player: player,
       score: 0,
+      // Ranking inicial (nº inicial): define quem recebe o bye entre os empatados.
+      rank: Number(player.start_number) || id,
       pairedUpDown: true,
       receivedBye: false,
       avoid: [],
@@ -594,32 +607,21 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
   }
 
   // 1ª tentativa: só permite enfrentar grupos de pontuação adjacentes.
-  // 2ª tentativa: sem essa restrição (apenas evita revanches). A restrição
-  // podia deixar um jogador sem nenhum adversário possível e a biblioteca
-  // lançava exceção, travando a tela.
-  let swiss_return = null;
+  // 2ª tentativa: sem essa restrição (as regras obrigatórias continuam valendo).
+  let swiss_pairing = null;
   for (let restrict_score_groups of [true, false]) {
-    let input = buildSwissInput(players_to_send, scores, restrict_score_groups);
-    try {
-      let result = runSwiss(Swiss, input, round_number);
-      if (isValidSwissResult(result, input)) {
-        swiss_return = result;
-        break;
-      }
-      console.warn("Swiss: resultado inválido (restrict_score_groups=".concat(String(restrict_score_groups)).concat(")"));
-      console.warn(result);
-    } catch (error) {
-      console.warn("Swiss: erro (restrict_score_groups=".concat(String(restrict_score_groups)).concat(")"));
-      console.error(error);
-    }
+    swiss_pairing = pairSwiss(Swiss, buildSwissInput(players_to_send, scores, restrict_score_groups), round_number);
+    if (swiss_pairing) break;
   }
 
-  if (!swiss_return) {
+  if (!swiss_pairing) {
     return {
       ok: 0,
       error: 1,
-      message: "Não foi possível gerar um emparceiramento válido para a rodada ".concat(String(round_number))
-        .concat(": não há adversários disponíveis que ainda não tenham se enfrentado. Verifique se o número de rodadas é compatível com a quantidade de jogadores.")
+      message: "Não foi possível emparceirar a rodada ".concat(String(round_number))
+        .concat(" sem quebrar as regras do suíço (sem revanche, no máximo um bye por jogador e nunca três vezes seguidas com a mesma cor).")
+        .concat(" Com os jogadores e resultados atuais não há emparceiramento possível. Para encerrar o torneio aqui, edite-o e reduza o número de rodadas para ")
+        .concat(String(round_number - 1)).concat(".")
     };
   }
 
@@ -628,23 +630,24 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
     player_by_id[player_to_send.id] = player_to_send;
   }
 
+  // Quem joga de Brancas é decidido aqui (a biblioteca podia dar a 3ª cor seguida).
+  let colored_pairs = swiss_pairing.pairs.map(([id_a, id_b]) => swissRules.assignColors(player_by_id[id_a], player_by_id[id_b]).map(p => p.id));
+  let problem = swissRules.checkRound(players_to_send, colored_pairs, swiss_pairing.bye);
+  if (problem) {
+    return { ok: 0, error: 1, message: "Emparceiramento recusado (".concat(problem).concat("). Nenhuma alteração foi feita.") };
+  }
+
   let group_pairings = [];
-  let bye_pairings = [];
-  for (let pairing_generated of swiss_return) {
-    let player_a = player_by_id[pairing_generated.player1];
-    let player_b = (pairing_generated.player2 !== null && pairing_generated.player2 !== undefined) ? player_by_id[pairing_generated.player2] : null;
-
-    if (!player_b) {
-      bye_pairings.push([player_a.player, null]);
-      continue;
-    }
-
+  for (let [white_id, black_id] of colored_pairs) {
+    let player_a = player_by_id[white_id];
+    let player_b = player_by_id[black_id];
     let points = player_a.score + player_b.score;
     if (!group_pairings[points]) {
       group_pairings[points] = [];
     }
     group_pairings[points].push([player_a.player, player_b.player]);
   }
+  let bye_pairings = (swiss_pairing.bye !== null) ? [[player_by_id[swiss_pairing.bye].player, null]] : [];
 
   let round_pairings = [];
   for (let group_pairing of group_pairings) {
@@ -669,100 +672,98 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
   return saveSwissPairings(tournament, round_number, round_pairings);
 }
 
-// Chama a biblioteca tratando antes o jogador que não tem nenhum adversário
-// possível (todos já enfrentados ou bloqueados pela regra de cores). A
-// biblioteca deixa esse jogador fora do vetor do blossom e, quando o
-// embaralhamento interno o coloca no último índice, lança exceção (falhava ao
-// acaso, ~1 em 3 vezes, ex.: 3 jogadores na 3ª rodada). Ele só pode ficar de
-// bye, então o bye é atribuído aqui e o restante vai para a biblioteca.
-function runSwiss(Swiss, input, round_number) {
-  let isolated = input.filter((player) => !input.some((other) => other.id !== player.id && canMeet(player, other)));
-  if (isolated.length === 0) {
-    return Swiss(input, round_number, false, true);
+// Emparceira a rodada respeitando as regras obrigatórias (helpers/swiss-rules).
+// Devolve { pairs: [[id, id], ...], bye: id ou null } ou null se não houver
+// emparceiramento possível.
+//
+// Com número ímpar de jogadores o bye é escolhido aqui, não pela biblioteca
+// (para ela "já recebeu bye" é só uma preferência): vai para o jogador de
+// menor pontuação e, entre eles, o de pior ranking, desde que ainda não tenha
+// recebido bye e que os demais possam ser todos emparceirados.
+function pairSwiss(Swiss, input, round_number) {
+  if (input.length % 2 === 0) {
+    let pairs = matchAll(Swiss, input, round_number);
+    return pairs ? { pairs: pairs, bye: null } : null;
   }
-  if (isolated.length > 1 || input.length % 2 === 0) {
-    return null; // mais de um jogador sem adversário: não há emparceiramento válido
+  let candidates = input.filter(player => !player.receivedBye)
+    .sort((a, b) => (a.score - b.score) || (b.rank - a.rank));
+  for (let candidate of candidates) {
+    let pairs = matchAll(Swiss, input.filter(player => player.id !== candidate.id), round_number);
+    if (pairs) return { pairs: pairs, bye: candidate.id };
   }
-  let rest = input.filter((player) => player.id !== isolated[0].id);
-  let result = (rest.length > 0) ? Swiss(rest, round_number, false, true) : [];
-  return [...result, { round: round_number, match: result.length + 1, player1: isolated[0].id, player2: null }];
+  return null;
 }
 
-// Mesmas restrições "duras" da biblioteca: revanche (avoid) e três cores
-// iguais seguidas (dois jogadores com "ww" ou dois com "bb" nas últimas rodadas).
-function canMeet(player, other) {
-  if (player.avoid.includes(other.id) || other.avoid.includes(player.id)) {
-    return false;
+// Emparceira todos (quantidade par) sem bye. A biblioteca embaralha os
+// jogadores, então o resultado é conferido e há novas tentativas.
+function matchAll(Swiss, players, round_number) {
+  if (players.length === 0) return [];
+  // Jogador sem nenhum adversário possível: não há como emparceirar todos (e a
+  // biblioteca lançava exceção nesse caso).
+  if (players.some(player => !players.some(other => other.id !== player.id && swissRules.canMeet(player, other)))) {
+    return null;
   }
-  let last_player = player.colors.slice(-2).join('');
-  let last_other = other.colors.slice(-2).join('');
-  return !((last_player === 'ww' && last_other === 'ww') || (last_player === 'bb' && last_other === 'bb'));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let result;
+    try {
+      // Cópias: a biblioteca altera os objetos recebidos.
+      result = Swiss(players.map(player => ({ ...player, avoid: [...player.avoid], colors: [...player.colors] })), round_number, false, true);
+    } catch (error) {
+      console.error(error);
+      continue;
+    }
+    let pairs = toPairs(result, players);
+    if (pairs) return pairs;
+  }
+  return null;
 }
 
+// Converte o resultado da biblioteca em pares, recusando bye, jogador repetido
+// ou faltando e confrontos proibidos.
+function toPairs(result, players) {
+  if (!Array.isArray(result)) return null;
+  let by_id = new Map(players.map(player => [player.id, player]));
+  let seen = new Set();
+  let pairs = [];
+  for (let match of result) {
+    let a = by_id.get(match.player1);
+    let b = by_id.get(match.player2);
+    if (!a || !b || a === b || seen.has(a.id) || seen.has(b.id) || !swissRules.canMeet(a, b)) return null;
+    seen.add(a.id);
+    seen.add(b.id);
+    pairs.push([a.id, b.id]);
+  }
+  return (seen.size === players.length) ? pairs : null;
+}
+
+// Entrada da biblioteca. avoid recebe, além dos adversários já enfrentados,
+// quem não pode ser enfrentado pela regra de cores e, na 1ª tentativa, quem
+// está em grupo de pontuação não adjacente.
 function buildSwissInput(players_to_send, scores, restrict_score_groups) {
   return players_to_send.map((player) => {
     let avoid = [...player.avoid];
-
-    if (restrict_score_groups) {
-      let index = scores.indexOf(player.score);
-      let able_scores = [
-        scores[Math.max(index - 1, 0)],
-        scores[index],
-        scores[Math.min(index + 1, scores.length - 1)],
-      ];
-      for (let other of players_to_send) {
-        if (other.id !== player.id && !able_scores.includes(other.score) && !avoid.includes(other.id)) {
-          avoid.push(other.id);
-        }
+    let index = scores.indexOf(player.score);
+    let able_scores = [
+      scores[Math.max(index - 1, 0)],
+      scores[index],
+      scores[Math.min(index + 1, scores.length - 1)],
+    ];
+    for (let other of players_to_send) {
+      if (other.id === player.id || avoid.includes(other.id)) continue;
+      if (!swissRules.canMeet(player, other) || (restrict_score_groups && !able_scores.includes(other.score))) {
+        avoid.push(other.id);
       }
     }
-
-    // Cópia: a biblioteca altera os objetos recebidos.
     return {
       id: player.id,
       score: player.score,
+      rank: player.rank,
       pairedUpDown: player.pairedUpDown,
       receivedBye: player.receivedBye,
       avoid: avoid,
       colors: [...player.colors]
     };
   });
-}
-
-// Confere o resultado da biblioteca: cada jogador uma única vez, quantidade
-// certa de byes e nenhum confronto que a lista "avoid" proíbe (revanches ou,
-// na 1ª tentativa, grupos de pontuação não adjacentes).
-function isValidSwissResult(result, players_input) {
-  if (!Array.isArray(result) || result.length === 0) {
-    return false;
-  }
-  let players_count = players_input.length;
-  let avoid_by_id = {};
-  for (let player of players_input) {
-    avoid_by_id[player.id] = player.avoid || [];
-  }
-
-  let seen = new Set();
-  let byes = 0;
-  for (let match of result) {
-    if (match.player1 === null || match.player1 === undefined || seen.has(match.player1) || !avoid_by_id[match.player1]) {
-      return false;
-    }
-    seen.add(match.player1);
-
-    if (match.player2 === null || match.player2 === undefined) {
-      byes++;
-      continue;
-    }
-    if (match.player2 === match.player1 || seen.has(match.player2) || !avoid_by_id[match.player2]) {
-      return false;
-    }
-    if (avoid_by_id[match.player1].includes(match.player2) || avoid_by_id[match.player2].includes(match.player1)) {
-      return false;
-    }
-    seen.add(match.player2);
-  }
-  return seen.size === players_count && byes === players_count % 2;
 }
 
 // Cria a rodada e seus emparceiramentos. Roda dentro da transação de

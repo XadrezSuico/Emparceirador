@@ -74,13 +74,16 @@ for (const [players, rounds] of [[4, 3], [9, 5], [12, 7]]) {
 }
 
 test('2 jogadores que já se enfrentaram: devolve mensagem em vez de travar', async () => {
-  const T = await createTournament(c, event.uuid, { rounds_number: 3 });
+  const T = await createTournament(c, event.uuid, { rounds_number: 1 });
   await createPlayers(T, 2);
   const g = await c.rounds.generateRound(null, T);
   await fillResults(g.data.uuid);
+  const { tournament } = await c.tournaments.get(null, T);
+  assert.equal((await c.tournaments.update(null, T, { ...tournament, rounds_number: 3 })).ok, 1);
   const r = await c.rounds.generateRound(null, T);
   assert.equal(r.ok, 0);
-  assert.match(r.message, /emparceiramento válido/);
+  assert.match(r.message, /Não foi possível emparceirar a rodada 2/);
+  assert.match(r.message, /reduza o número de rodadas para 1/);
 });
 
 test('não emparceira nova rodada com resultados pendentes', async () => {

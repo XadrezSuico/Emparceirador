@@ -2,6 +2,7 @@ const database = require('../db/db');
 const Tournaments = require('../models/tournament.model');
 const Categories = require('../models/category.model');
 const Events = require('../models/event.model');
+const Rounds = require('../models/round.basic.model');
 
 const { ipcMain } = require('electron');
 const { afterCommit } = require('../db/transaction');
@@ -60,7 +61,19 @@ async function need_export(tournament_uuid) {
 
 
 
+// Número de rodadas: inteiro a partir de 1. O limite pelo número de jogadores é
+// conferido ao emparceirar (helpers/swiss-rules), pois ainda podem entrar jogadores.
+function roundsNumberError(value, tournament_type) {
+  // No Schüring o número de rodadas sai da quantidade de jogadores (campo oculto na tela).
+  if (tournament_type !== "SWISS") return null;
+  let number = Number(value);
+  if (!Number.isInteger(number) || number < 1) return "O número de rodadas deve ser um número inteiro a partir de 1.";
+  return null;
+}
+
 async function create(event, event_uuid, tournament, is_import = false){
+  let rounds_error = (is_import) ? null : roundsNumberError(tournament.rounds_number, tournament.tournament_type);
+  if (rounds_error) return { ok: 0, error: 1, message: rounds_error };
   try {
       let resultadoCreate = await Tournaments.create({
         name: tournament.name,
@@ -185,7 +198,15 @@ async function get(e,uuid) {
 
 
 async function update(e,uuid,tournament){
+  let rounds_error = roundsNumberError(tournament.rounds_number, tournament.tournament_type);
+  if (rounds_error) return { ok: 0, error: 1, message: rounds_error };
   try {
+      if (tournament.tournament_type === "SWISS") {
+        let paired_rounds = await Rounds.count({ where: { tournamentUuid: uuid } });
+        if (Number(tournament.rounds_number) < paired_rounds) {
+          return { ok: 0, error: 1, message: "O torneio já tem ".concat(String(paired_rounds)).concat(" rodadas emparceiradas: o número de rodadas não pode ser menor que isso.") };
+        }
+      }
       let resultado = await Tournaments.update({
         name: tournament.name,
         tournament_type: tournament.tournament_type,

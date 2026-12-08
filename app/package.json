@@ -17,5 +17,7 @@
     "tournament-pairings": "1.5.3",
     "uuidv4": "^6.2.13"
   },
-  "scripts": {}
+  "scripts": {
+    "test": "node --test"
+  }
 }

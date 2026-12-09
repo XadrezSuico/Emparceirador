@@ -173,7 +173,12 @@ export class DashboardTournamentComponent implements OnInit {
       }else{
         retorno = await this.electronService.ipcRenderer.invoke("controller.tournaments.update", this.tournament_uuid, this.tournament_edit);
         if(retorno.ok === 1){
-          Swal.fire({
+          Swal.fire((retorno.info) ? {
+            title: 'Torneio atualizado',
+            text: retorno.info,
+            icon: 'info',
+            confirmButtonText: 'Fechar',
+          } : {
             title: 'Sucesso!',
             text: 'Torneio atualizado com sucesso!',
             icon: 'success',

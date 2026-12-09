@@ -5,7 +5,9 @@ const Events = require('../models/event.model');
 const Rounds = require('../models/round.basic.model');
 
 const { ipcMain } = require('electron');
-const { afterCommit } = require('../db/transaction');
+const { afterCommit, withTransaction } = require('../db/transaction');
+const Pairings = require('../models/pairing.basic.model');
+const { Op } = require('sequelize');
 const { uuid } = require('uuidv4');
 
 const PairingsController = require('./pairing.controller');
@@ -203,34 +205,79 @@ async function update(e,uuid,tournament){
   let rounds_error = roundsNumberError(tournament.rounds_number, tournament.tournament_type);
   if (rounds_error) return { ok: 0, error: 1, message: rounds_error };
   try {
-      if (tournament.tournament_type === "SWISS") {
-        let paired_rounds = await Rounds.count({ where: { tournamentUuid: uuid } });
-        if (Number(tournament.rounds_number) < paired_rounds) {
-          return { ok: 0, error: 1, message: "O torneio já tem ".concat(String(paired_rounds)).concat(" rodadas emparceiradas: o número de rodadas não pode ser menor que isso.") };
+    return await withTransaction(() => updateSteps(uuid, tournament));
+  } catch (error) {
+    console.error(error);
+    return { ok: 0, error: 1, message: "Não foi possível salvar o torneio." };
+  }
+}
+
+async function updateSteps(uuid, tournament){
+  let current = await Tournaments.findByPk(uuid);
+  if (!current) return { ok: 0, error: 1, message: "Torneio não encontrado." };
+
+  let paired_rounds = await Rounds.count({ where: { tournamentUuid: uuid } });
+  // O tipo define como as rodadas foram geradas: não muda depois do emparceiramento
+  // (a tela já bloqueava; agora o backend também).
+  if (paired_rounds > 0 && tournament.tournament_type !== current.tournament_type) {
+    return { ok: 0, error: 1, message: "O torneio já foi emparceirado: o tipo de torneio não pode mais ser alterado." };
+  }
+  if (tournament.tournament_type === "SWISS" && Number(tournament.rounds_number) < paired_rounds) {
+    return { ok: 0, error: 1, message: "O torneio já tem ".concat(String(paired_rounds)).concat(" rodadas emparceiradas: o número de rodadas não pode ser menor que isso.") };
+  }
+
+  let forfeit_win_points = normalizeForfeitWinPoints(tournament.forfeit_win_points);
+  let bye_points = normalizeByePoints(tournament.bye_points);
+
+  await Tournaments.update({
+    name: tournament.name,
+    tournament_type: tournament.tournament_type,
+    rounds_number: tournament.rounds_number,
+    table_start_number: (tournament.table_start_number) ? tournament.table_start_number : 1,
+    ordering_sequence: tournament.ordering_sequence,
+    tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
+    forfeit_win_points: forfeit_win_points,
+    bye_points: bye_points,
+    fide_color_exception: tournament.fide_color_exception === true,
+  },{
+    where:{
+      uuid:uuid
+    }
+  });
+
+  // Pontos do bye e do W.O. alterados com o torneio em andamento: valem também
+  // para as rodadas já jogadas (antes só valiam dali em diante e o mesmo
+  // torneio ficava com byes de valores diferentes).
+  let changed = [];
+  if (paired_rounds > 0) {
+    let round_uuids = (await Rounds.findAll({ where: { tournamentUuid: uuid }, attributes: ['uuid'] })).map(r => r.uuid);
+    if (Number(current.bye_points) !== bye_points) {
+      let [count] = await Pairings.update({ player_a_result: bye_points }, { where: { roundUuid: { [Op.in]: round_uuids }, bye_type: "PAB" } });
+      if (count > 0) changed.push("bye");
+    }
+    if (Number(current.forfeit_win_points) !== forfeit_win_points) {
+      let [count_a] = await Pairings.update({ player_a_result: forfeit_win_points }, { where: { roundUuid: { [Op.in]: round_uuids }, have_result: true, player_b_wo: true, player_a_wo: { [Op.not]: true } } });
+      let [count_b] = await Pairings.update({ player_b_result: forfeit_win_points }, { where: { roundUuid: { [Op.in]: round_uuids }, have_result: true, player_a_wo: true, player_b_wo: { [Op.not]: true } } });
+      if (count_a + count_b > 0) changed.push("W.O.");
+    }
+    if (changed.length > 0) {
+      // Classificação recalculada desde a 1ª rodada (require aqui: os controllers se referenciam).
+      let RoundsController = require('./round.controller');
+      let first_round = await RoundsController.getByNumber(null, uuid, 1);
+      if (first_round && first_round.ok === 1) {
+        let standings = await RoundsController.updateStandings(null, first_round.round.uuid);
+        if (!standings || standings.ok !== 1) {
+          return { ok: 0, error: 1, message: "Não foi possível recalcular a classificação; o torneio não foi alterado." };
         }
       }
-      let resultado = await Tournaments.update({
-        name: tournament.name,
-        tournament_type: tournament.tournament_type,
-        rounds_number: tournament.rounds_number,
-        table_start_number: (tournament.table_start_number) ? tournament.table_start_number : 1,
-        ordering_sequence: tournament.ordering_sequence,
-        tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
-        forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
-        bye_points: normalizeByePoints(tournament.bye_points),
-        fide_color_exception: tournament.fide_color_exception === true,
-      },{
-        where:{
-          uuid:uuid
-        }
-      })
-
-      need_export(tournament.uuid);
-      return {ok:1,error:0};
-    } catch (error) {
-        console.error(error);
     }
+  }
 
+  need_export(uuid);
+  return {
+    ok: 1, error: 0,
+    info: (changed.length > 0) ? "Os novos pontos de ".concat(changed.join(" e ")).concat(" foram aplicados também às rodadas já jogadas, e a classificação foi recalculada.") : null,
+  };
 }
 
 

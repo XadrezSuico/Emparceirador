@@ -84,3 +84,39 @@ test('partida jogada continua impedindo o reencontro', async () => {
   await allowSecondRound(T);
   assert.equal((await c.rounds.generateRound(null, T)).ok, 0);
 });
+
+test('mudar os pontos do bye e do W.O. com o torneio em andamento vale para as rodadas já jogadas', async () => {
+  const event = await createEvent();
+  const T = await createTournament(c, event.uuid, { rounds_number: 3 });
+  const cat = await defaultCategory(c, T);
+  for (const name of ['A', 'B', 'C', 'D', 'E']) await c.players.create(null, T, { name, category_uuid: cat });
+  const g = await c.rounds.generateRound(null, T);
+  assert.equal(g.ok, 1, g.message);
+  const list = (await c.pairings.listFromRound(null, g.data.uuid)).pairings;
+  const games = list.filter((p) => !p.is_bye);
+  // Mesa 1: Brancas vencem por W.O.; mesa 2: Negras vencem.
+  await c.pairings.update(null, { ...games[0], player_a_result: 1, player_b_result: 0, player_a_wo: false, player_b_wo: true, have_result: true }, true);
+  await c.pairings.update(null, { ...games[1], player_a_result: 0, player_b_result: 1, player_a_wo: false, player_b_wo: false, have_result: true }, true);
+
+  const tournament = (await c.tournaments.get(null, T)).tournament;
+  const r = await c.tournaments.update(null, T, { ...tournament, bye_points: 0.5, forfeit_win_points: 0.5 });
+  assert.equal(r.ok, 1, r.message);
+  assert.match(r.info, /bye e W\.O\./);
+
+  const after = (await c.pairings.listFromRound(null, g.data.uuid)).pairings;
+  const bye = after.find((p) => p.is_bye);
+  assert.equal(Number(bye.player_a_result), 0.5);
+  const wo = after.find((p) => p.uuid === games[0].uuid);
+  assert.equal(Number(wo.player_a_result), 0.5);
+  const normal = after.find((p) => p.uuid === games[1].uuid);
+  assert.equal(Number(normal.player_b_result), 1, 'vitória normal não muda');
+  const standings = (await c.standings.listFromRoundNumber(null, T, 1)).standings;
+  const points = (uuid) => standings.find((s) => s.player.uuid === uuid).points;
+  assert.equal(points(bye.player_a_uuid), 0.5);
+  assert.equal(points(wo.player_a_uuid), 0.5);
+
+  // Tipo do torneio não muda depois de emparceirado.
+  const t2 = (await c.tournaments.get(null, T)).tournament;
+  const r2 = await c.tournaments.update(null, T, { ...t2, tournament_type: 'SCHURING' });
+  assert.equal(r2.ok, 0);
+});

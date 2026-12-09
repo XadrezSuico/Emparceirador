@@ -501,21 +501,40 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
     if(!this.canSwapSelectedPlayers()) return;
     let selected = this.pairings[this.row_selected];
 
-    let own = [{ uuid: selected.player_a_uuid, label: this.seatLabel(selected, 'a') }];
-    if(!selected.is_bye && selected.player_b_uuid) own.push({ uuid: selected.player_b_uuid, label: this.seatLabel(selected, 'b') });
+    // Lugares que podem entrar na troca: uuid do jogador -> nome e se está de bye.
+    let seats = new Map<string, { name: string, is_bye: boolean }>();
+    let seat = (pairing, side) => {
+      let player = (side === 'a') ? pairing.player_a : pairing.player_b;
+      let uuid = (side === 'a') ? pairing.player_a_uuid : pairing.player_b_uuid;
+      seats.set(uuid, { name: (player) ? player.name : '', is_bye: !!pairing.is_bye });
+      return { uuid: uuid, label: this.seatLabel(pairing, side) };
+    };
+
+    let own = [seat(selected, 'a')];
+    if(!selected.is_bye && selected.player_b_uuid) own.push(seat(selected, 'b'));
 
     let others = [];
     for(let pairing of this.pairings){
       if(pairing === selected || !this.isSwappable(pairing)) continue;
-      others.push({ uuid: pairing.player_a_uuid, label: this.seatLabel(pairing, 'a') });
-      if(!pairing.is_bye && pairing.player_b_uuid) others.push({ uuid: pairing.player_b_uuid, label: this.seatLabel(pairing, 'b') });
+      others.push(seat(pairing, 'a'));
+      if(!pairing.is_bye && pairing.player_b_uuid) others.push(seat(pairing, 'b'));
     }
     if(others.length === 0){
       Swal.fire({ title: 'Trocar jogador', text: 'Não há outra mesa sem resultado para fazer a troca.', icon: 'info', confirmButtonText: 'Fechar' });
       return;
     }
 
+    // Quem vai para o lugar do bye: o escolhido na outra lista, se este jogador
+    // está de bye; este jogador, se o outro está de bye; ninguém nos demais casos.
+    let goingToBye = (x: string, y: string) => {
+      if(seats.get(x)?.is_bye) return y;
+      if(seats.get(y)?.is_bye) return x;
+      return null;
+    };
+    let value = (id: string) => (document.getElementById(id) as HTMLSelectElement).value;
+
     let options = (list) => list.map((item) => '<option value="'.concat(this.escapeHtml(item.uuid)).concat('">').concat(this.escapeHtml(item.label)).concat('</option>')).join('');
+    let bye_points = this.byePoints();
     let result = await Swal.fire({
       title: 'Trocar jogador',
       html: '<div class="text-start">'
@@ -523,19 +542,44 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
         .concat('<select id="swap-player-x" class="form-select mb-3">').concat(options(own)).concat('</select>')
         .concat('<label class="form-label" for="swap-player-y">Trocar de lugar com</label>')
         .concat('<select id="swap-player-y" class="form-select">').concat(options(others)).concat('</select>')
+        .concat('<div id="swap-bye-box" class="mt-3" style="display:none">')
+        .concat('<label class="form-label" for="swap-bye-outcome"><b id="swap-bye-name"></b> vai para o lugar do bye e fica</label>')
+        .concat('<select id="swap-bye-outcome" class="form-select">')
+        .concat('<option value="PAB">De bye (recebe ').concat(String(bye_points)).concat(' ponto(s))</option>')
+        .concat('<option value="ABSENT">Ausente (0 ponto): não compareceu</option>')
+        .concat('</select>')
+        .concat('<small class="text-muted">Use "Ausente" para o jogador que não veio: o adversário dele joga com quem estava de bye.</small>')
+        .concat('</div>')
         .concat('</div>'),
       showCancelButton: true,
       confirmButtonText: 'Trocar',
       cancelButtonText: 'Cancelar',
       focusConfirm: false,
+      didOpen: () => {
+        let refresh = () => {
+          let uuid = goingToBye(value('swap-player-x'), value('swap-player-y'));
+          document.getElementById('swap-bye-box').style.display = (uuid) ? 'block' : 'none';
+          document.getElementById('swap-bye-name').textContent = (uuid) ? seats.get(uuid).name : '';
+        };
+        document.getElementById('swap-player-x').addEventListener('change', refresh);
+        document.getElementById('swap-player-y').addEventListener('change', refresh);
+        refresh();
+      },
       preConfirm: () => ({
-        x: (document.getElementById('swap-player-x') as HTMLSelectElement).value,
-        y: (document.getElementById('swap-player-y') as HTMLSelectElement).value,
+        x: value('swap-player-x'),
+        y: value('swap-player-y'),
+        outcome: goingToBye(value('swap-player-x'), value('swap-player-y')) ? value('swap-bye-outcome') : 'PAB',
       }),
     });
     if(result.isConfirmed && result.value){
-      await this.adjustPairings({ type: 'SWAP_PLAYERS', player_x_uuid: result.value.x, player_y_uuid: result.value.y });
+      await this.adjustPairings({ type: 'SWAP_PLAYERS', player_x_uuid: result.value.x, player_y_uuid: result.value.y, bye_outcome: result.value.outcome });
     }
+  }
+
+  // Pontos do bye do emparceiramento definidos no torneio (padrão 1).
+  byePoints(): number {
+    let points = this.tournament ? this.tournament.bye_points : null;
+    return (points === null || points === undefined) ? 1 : Number(points);
   }
 
   async adjustPairings(action, confirm = false){

@@ -210,3 +210,55 @@ test('aviso de cor: 3ª vez seguida de Brancas; líder dispensado na última rod
   assert.ok(manual.colorExemptUuids(history, 3, 3, true).has('X'));
   assert.equal(manual.colorExemptUuids(history, 3, 3, false).size, 0);
 });
+
+test('jogador que não veio vai para o lugar do bye como ausente (0 ponto) e o adversário joga com quem estava de bye', async () => {
+  const { t, name } = await swissWith(['A', 'B', 'C', 'D', 'E'], 3);
+  const r1 = await generate(t);
+  const list = await boards(r1.uuid);
+  const bye = list.find((p) => p.is_bye);
+  const board = list.find((p) => !p.is_bye);
+  const no_show = board.player_b_uuid, waiting = bye.player_a_uuid, opponent = board.player_a_uuid;
+
+  const r = await adjust(t, 1, { type: 'SWAP_PLAYERS', player_x_uuid: no_show, player_y_uuid: waiting, bye_outcome: 'ABSENT' });
+  assert.equal(r.ok, 1, r.message);
+  const after = await boards(r1.uuid);
+  const game = after.find((p) => p.uuid === board.uuid);
+  assert.deepEqual([game.player_a_uuid, game.player_b_uuid], [opponent, waiting]);
+  assert.equal(game.have_result, false, 'a partida ainda vai ser jogada');
+  const absent = after.find((p) => p.uuid === bye.uuid);
+  assert.equal(absent.player_a_uuid, no_show);
+  assert.equal(absent.bye_type, 'ABSENT');
+  assert.equal(absent.player_a_result, 0);
+  assert.equal(after.filter((p) => p.bye_type === 'PAB').length, 0, 'não sobra bye na rodada');
+
+  await finish(r1.uuid, 1, 0);
+  assert.equal((await c.rounds.updateStandings(null, r1.uuid)).ok, 1);
+  const pts = await roundPoints(t, r1.uuid);
+  assert.equal(pts[name[no_show]], 0, 'quem não veio fica com 0');
+  assert.equal(pts[name[opponent]], 1);
+  assert.equal(pts[name[waiting]], 0);
+
+  // A ausência não conta como bye recebido: quem faltou ainda pode receber o bye depois.
+  const history = require('../helpers/unplayed-rounds.helper');
+  const manual = require('../helpers/manual-pairing.helper');
+  const all = (await c.pairings.listForTiebreaks(t, 1)).pairings;
+  const h = history.buildHistory(all, Object.keys(name), 1);
+  assert.equal(manual.playerRules(h, no_show).receivedBye, false);
+  assert.equal(h.get(no_show)[1].type, history.TYPE.REQUESTED_BYE);
+
+  // A rodada seguinte é emparceirada normalmente.
+  const r2 = await generate(t);
+  assert.equal((await boards(r2.uuid)).length, 3);
+});
+
+test('"ausente" só vale quando um dos dois está de bye; opção desconhecida é recusada', async () => {
+  const { t } = await swissWith(['A', 'B', 'C', 'D', 'E']);
+  const r1 = await generate(t);
+  const [m1, m2] = (await boards(r1.uuid)).filter((p) => !p.is_bye);
+  let r = await adjust(t, 1, { type: 'SWAP_PLAYERS', player_x_uuid: m1.player_b_uuid, player_y_uuid: m2.player_b_uuid, bye_outcome: 'ABSENT' });
+  assert.equal(r.ok, 0);
+  assert.match(r.message, /ausente/);
+  r = await adjust(t, 1, { type: 'SWAP_PLAYERS', player_x_uuid: m1.player_b_uuid, player_y_uuid: m2.player_b_uuid, bye_outcome: 'X' });
+  assert.equal(r.ok, 0);
+  assert.equal((await boards(r1.uuid)).find((p) => p.uuid === m1.uuid).player_b_uuid, m1.player_b_uuid, 'nada mudou');
+});

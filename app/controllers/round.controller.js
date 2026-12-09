@@ -457,10 +457,11 @@ async function adjustPairingsSteps(tournament_uuid, round_number, action, confir
       player_b_uuid: board.player_b_uuid,
       player_b_result: board.player_b_result,
       player_b_wo: board.player_b_wo,
+      bye_type: board.bye_type,
     }, { where: { uuid: board.uuid } });
   }
 
-  // O bye muda de dono: a classificação da rodada é recalculada.
+  // O bye muda de dono (ou vira ausência): a classificação da rodada é recalculada.
   let standings_request = await updateStandings(null, round_uuid);
   if (!standings_request || standings_request.ok !== 1) {
     return { ok: 0, error: 1, message: "Não foi possível recalcular a classificação; o emparceiramento não foi alterado." };

@@ -2,7 +2,8 @@
 // com a interface já compilada: rode com "npm run e2e", que faz o build antes).
 //
 // Cria um evento, um torneio suíço com 5 jogadores, emparceira e lança os
-// resultados de 2 rodadas (com ajuste manual na 1ª), tenta apagar (recusado) e retira um jogador,
+// resultados de 2 rodadas (com ajustes manuais, inclusive um ausente no lugar
+// do bye), tenta apagar (recusado) e retira um jogador,
 // confere a classificação, gera o PDF e o arquivo
 // exportado do evento; depois importa esse arquivo num perfil novo.
 // Cada execução usa uma pasta de dados temporária: o banco real não é tocado.
@@ -131,6 +132,10 @@ test.describe.serial('Fluxo completo de um torneio', () => {
         expect(await confirmSwal(win)).toContain('Rodada emparceirada com sucesso');
         const rows = win.locator('table.table tbody tr');
         await expect(rows).toHaveCount(3);
+        // O bye dado pelo emparceiramento (antes dos ajustes manuais).
+        const byeRows = (await rows.allInnerTexts()).filter(t => /BYE/.test(t));
+        expect(byeRows, `rodada ${round}: um bye`).toHaveLength(1);
+        byes.push(PLAYERS.find(p => byeRows[0].includes(p)) as string);
         if (round === 1) {
           // Ajuste manual do árbitro: inverte as cores da mesa 1 e troca o
           // jogador de Brancas dela com o de Brancas da mesa 2.
@@ -172,6 +177,33 @@ test.describe.serial('Fluxo completo de um torneio', () => {
           await win.locator('.swal2-cancel').click();
           await win.locator('.swal2-container').waitFor({ state: 'detached' });
           expect((await rows.allInnerTexts()).map(t => /BYE|AUSENTE/.test(t) ? [] : namesIn(t))).toEqual(current);
+
+          // Um jogador não veio: vai para o lugar do bye como ausente (0 ponto) e
+          // o adversário dele joga com quem estava de bye (sem criar revanche).
+          const now = await rows.allInnerTexts();
+          const b = now.findIndex(t => /BYE/.test(t));
+          const waiting = namesIn(now[b])[0];
+          let target: [string, string] | null = null;
+          for (const t of now.filter(row => !/BYE|AUSENTE/.test(row))) {
+            const [w, bl] = namesIn(t);
+            if (opponents.get(waiting) !== w) target = [bl, w];
+            else if (opponents.get(waiting) !== bl) target = [w, bl];
+            if (target) break;
+          }
+          expect(target, 'existe troca sem revanche').not.toBeNull();
+          const [no_show, stays] = target as [string, string];
+          await rows.nth(b).click();
+          await win.getByRole('button', { name: 'Trocar jogador' }).click();
+          await win.locator('#swap-player-y').selectOption({ label: await win.locator('#swap-player-y option', { hasText: no_show }).innerText() });
+          await expect(win.locator('#swap-bye-box')).toBeVisible();
+          await expect(win.locator('#swap-bye-name')).toHaveText(no_show);
+          await win.locator('#swap-bye-outcome').selectOption('ABSENT');
+          expect(await confirmSwal(win)).toContain('Trocar de lugar com');
+          expect(await confirmSwal(win)).toContain('Emparceiramento ajustado');
+          await expect(rows.filter({ hasText: 'AUSENTE' })).toContainText(no_show);
+          await expect(rows.filter({ hasText: 'BYE' })).toHaveCount(0);
+          const game = rows.filter({ hasText: waiting });
+          await expect(game).toContainText(stays);
         }
         const texts = await rows.allInnerTexts();
         if (round === 1) {
@@ -181,9 +213,6 @@ test.describe.serial('Fluxo completo de um torneio', () => {
             opponents.set(b, w);
           }
         }
-        const byeRows = texts.filter(t => /BYE/.test(t));
-        expect(byeRows, `rodada ${round}: um bye`).toHaveLength(1);
-        byes.push(PLAYERS.find(p => byeRows[0].includes(p)) as string);
         for (let i = 0; i < texts.length; i++) {
           if (/BYE|AUSENTE/.test(texts[i])) continue;
           await rows.nth(i).click();

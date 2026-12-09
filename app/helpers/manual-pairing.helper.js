@@ -3,6 +3,9 @@
 // Duas operações, que juntas permitem chegar a qualquer emparceiramento:
 // - SWAP_COLORS: inverte as cores de uma mesa (os resultados acompanham os jogadores);
 // - SWAP_PLAYERS: troca dois jogadores de lugar (entre mesas, ou com quem está de bye).
+//   Quem vai para o lugar do bye recebe o bye (bye_outcome 'PAB', padrão) ou fica
+//   ausente com 0 ponto (bye_outcome 'ABSENT'): é o caso do jogador que não veio,
+//   cujo adversário passa a jogar com quem estava de bye.
 //
 // As mesas aqui são objetos simples com os campos do model de emparceiramento.
 // Nada é gravado: applyAction devolve as mesas alteradas e warnings() diz quais
@@ -44,6 +47,8 @@ function applyAction(boards, action, names = new Map()) {
 
   if (action.type === 'SWAP_PLAYERS') {
     const x = action.player_x_uuid, y = action.player_y_uuid;
+    const outcome = action.bye_outcome || 'PAB';
+    if (outcome !== 'PAB' && outcome !== 'ABSENT') return { ok: 0, message: 'Opção do bye desconhecida.' };
     if (!x || !y || x === y) return { ok: 0, message: 'Escolha dois jogadores diferentes.' };
     const at_x = locate(boards, x), at_y = locate(boards, y);
     if (!at_x) return { ok: 0, message: name(x).concat(' não está nesta rodada.') };
@@ -53,7 +58,7 @@ function applyAction(boards, action, names = new Map()) {
     }
     for (const [uuid, at] of [[x, at_x], [y, at_y]]) {
       if (at.board.bye_type === 'ABSENT') {
-        return { ok: 0, message: name(uuid).concat(' está ausente nesta rodada (marcado na tela de jogadores) e não pode ser trocado.') };
+        return { ok: 0, message: name(uuid).concat(' está ausente nesta rodada e não pode ser trocado. Para mudar isso, desfaça a rodada.') };
       }
       if (!at.board.is_bye && at.board.have_result) {
         return { ok: 0, message: 'A mesa '.concat(String(at.board.number)).concat(' já tem resultado. Apague o resultado (botão "Vazio") antes de trocar os jogadores.') };
@@ -62,6 +67,13 @@ function applyAction(boards, action, names = new Map()) {
     const board_x = { ...at_x.board }, board_y = { ...at_y.board };
     board_x['player_'.concat(at_x.side).concat('_uuid')] = y;
     board_y['player_'.concat(at_y.side).concat('_uuid')] = x;
+    if (outcome === 'ABSENT') {
+      const bye = [board_x, board_y].find((b) => b.is_bye);
+      if (!bye) return { ok: 0, message: 'Nenhum dos dois jogadores está de bye: a opção "ausente" não se aplica.' };
+      bye.bye_type = 'ABSENT';
+      bye.player_a_result = 0;
+      bye.player_b_result = 0;
+    }
     return { ok: 1, changed: [board_x, board_y] };
   }
 

@@ -102,7 +102,8 @@ export class DashboardTournamentComponent implements OnInit {
     rounds_number:0,
     tournament_type: TournamentType.SWISS,
     forfeit_win_points: 1,
-    bye_points: 1
+    bye_points: 1,
+    fide_color_exception: false
   };
 
   last_round_number:number = 0;
@@ -217,7 +218,8 @@ export class DashboardTournamentComponent implements OnInit {
           tournament_type: TournamentType.SWISS,
           rounds_number:0,
           forfeit_win_points: 1,
-          bye_points: 1
+          bye_points: 1,
+          fide_color_exception: false
         };
 
         Swal.fire({

@@ -23,6 +23,12 @@ const MIGRATIONS = [
     definition: { type: Sequelize.FLOAT, allowNull: false, defaultValue: 1 },
   },
   {
+    // Exceção de cor da FIDE na última rodada (opcional; desligada por padrão).
+    table: 'tournaments',
+    column: 'fide_color_exception',
+    definition: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
+  },
+  {
     // Tipo da rodada sem adversário: "PAB" (bye do emparceiramento) ou "ABSENT"
     // (ausência). Nulo nos emparceiramentos antigos.
     table: 'pairings',

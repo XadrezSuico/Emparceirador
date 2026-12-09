@@ -85,6 +85,7 @@ async function create(event, event_uuid, tournament, is_import = false){
         tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
         forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
         bye_points: normalizeByePoints(tournament.bye_points),
+        fide_color_exception: tournament.fide_color_exception === true,
       })
 
       // A categoria é obrigatória para o jogador: todo torneio nasce com "Absoluto".
@@ -112,6 +113,7 @@ async function Import(event, event_uuid, tournament, is_import = false) {
       tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
       forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
       bye_points: normalizeByePoints(tournament.bye_points),
+      fide_color_exception: tournament.fide_color_exception === true,
     })
 
 
@@ -216,6 +218,7 @@ async function update(e,uuid,tournament){
         tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
         forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
         bye_points: normalizeByePoints(tournament.bye_points),
+        fide_color_exception: tournament.fide_color_exception === true,
       },{
         where:{
           uuid:uuid

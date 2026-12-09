@@ -67,7 +67,10 @@ function assignColors(a, b) {
 
 // Confere uma rodada pronta. pairs: [[id_brancas, id_negras], ...]; bye: id ou null.
 // Devolve null se a rodada respeita as regras, ou a descrição do problema.
-function checkRound(players, pairs, bye) {
+// options.colorExempt: líderes da última rodada (ver colorExemptIds); nas partidas
+// em que um deles joga, a regra de cor não é conferida.
+function checkRound(players, pairs, bye, options = {}) {
+  const color_exempt = options.colorExempt || new Set();
   const by_id = new Map(players.map(p => [p.id, p]));
   const seen = new Set();
   const take = (id) => {
@@ -85,8 +88,9 @@ function checkRound(players, pairs, bye) {
     if ((white.avoid || []).includes(black_id) || (black.avoid || []).includes(white_id)) {
       return 'revanche: os dois jogadores já se enfrentaram';
     }
-    if (!colorAllowed(white.colors, 'w')) return 'cor: um jogador jogaria de Brancas pela 3ª vez seguida ou com diferença de cores acima de 2';
-    if (!colorAllowed(black.colors, 'b')) return 'cor: um jogador jogaria de Negras pela 3ª vez seguida ou com diferença de cores acima de 2';
+    const exempt = color_exempt.has(white_id) || color_exempt.has(black_id);
+    if (!exempt && !colorAllowed(white.colors, 'w')) return 'cor: um jogador jogaria de Brancas pela 3ª vez seguida ou com diferença de cores acima de 2';
+    if (!exempt && !colorAllowed(black.colors, 'b')) return 'cor: um jogador jogaria de Negras pela 3ª vez seguida ou com diferença de cores acima de 2';
   }
 
   if (bye !== null && bye !== undefined) {
@@ -97,6 +101,17 @@ function checkRound(players, pairs, bye) {
   if (seen.size !== players.length) return 'jogador sem emparceiramento';
   if ((players.length % 2 === 1) !== (bye !== null && bye !== undefined)) return 'quantidade de byes errada';
   return null;
+}
+
+// Exceção de cor da FIDE (C.04.3, A.7 e C.3): na última rodada, a regra de cor
+// só é absoluta entre dois jogadores que não são líderes ("topscorers", com mais
+// de 50% dos pontos possíveis até ali). Numa partida com um líder, um dos dois
+// pode repetir a cor, para que os líderes joguem entre si. Só vale se o torneio
+// ligou a opção; devolve os ids dos líderes (vazio fora desse caso).
+function colorExemptIds(players, round_number, rounds_number, enabled) {
+  if (!enabled || Number(round_number) !== Number(rounds_number)) return new Set();
+  const max_score = Number(round_number) - 1;
+  return new Set(players.filter(p => Number(p.score) > max_score / 2).map(p => p.id));
 }
 
 // Máximo de rodadas de um suíço com n jogadores: cada um enfrenta cada
@@ -117,4 +132,4 @@ function roundsNumberProblem(rounds_number, players_count) {
     .concat(String(rounds_number)).concat(" rodadas. Edite o torneio e reduza o número de rodadas, cadastre mais jogadores ou use o sistema Schüring (todos contra todos).");
 }
 
-module.exports = { colorDiff, absoluteColor, colorAllowed, canMeet, assignColors, checkRound, maxSwissRounds, roundsNumberProblem };
+module.exports = { colorDiff, absoluteColor, colorAllowed, canMeet, assignColors, checkRound, colorExemptIds, maxSwissRounds, roundsNumberProblem };

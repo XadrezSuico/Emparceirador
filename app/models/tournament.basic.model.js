@@ -50,6 +50,14 @@ const Tournaments = database.define('tournaments', {
     type: Sequelize.FLOAT,
     defaultValue: 1,
     allowNull: false
+  },
+  // Suíço: na última rodada, aceitar a exceção de cor da FIDE nas partidas com um
+  // líder (C.04.3). Desligada, ninguém joga 3 vezes seguidas com a mesma cor nem
+  // com diferença de cores acima de 2. Também adicionada por app/db/migrations.js.
+  fide_color_exception: {
+    type: Sequelize.BOOLEAN,
+    defaultValue: false,
+    allowNull: false
   }
 })
 

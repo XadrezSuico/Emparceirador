@@ -729,12 +729,13 @@ async function pairWithBbp(tournament, round_number) {
     return null;
   }
 
-  // As regras obrigatórias valem também para o motor da FIDE. (O Sistema
-  // Holandês permite, só na última rodada e só para quem disputa as primeiras
-  // posições, repetir a cor; o programa não aceita isso e usa o emparceiramento
-  // próprio nesse caso.)
+  // As regras obrigatórias valem também para o motor da FIDE. O Sistema Holandês
+  // permite, só na última rodada e só para os líderes, repetir a cor; o programa
+  // só aceita isso se o torneio ligou a opção (fide_color_exception). Sem ela,
+  // usa o emparceiramento próprio nesse caso.
   let rules_players = players.filter(p => !absent.has(p.uuid)).map(p => rulesPlayer(p, history, players));
-  let problem = swissRules.checkRound(rules_players, result.pairs, result.bye);
+  let color_exempt = swissRules.colorExemptIds(rules_players, round_number, tournament.rounds_number, tournament.fide_color_exception === true);
+  let problem = swissRules.checkRound(rules_players, result.pairs, result.bye, { colorExempt: color_exempt });
   if (problem) {
     console.warn("bbpPairings: emparceiramento recusado (".concat(problem).concat("); usando o emparceiramento próprio."));
     return null;

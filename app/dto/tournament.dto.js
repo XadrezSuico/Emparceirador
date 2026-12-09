@@ -18,6 +18,7 @@ module.exports.convertToExport = async (tournament) => {
     tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
     forfeit_win_points: forfeitWinPoints(tournament.forfeit_win_points),
     bye_points: forfeitWinPoints(tournament.bye_points),
+    fide_color_exception: tournament.fide_color_exception === true,
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     event: (tournament.event) ? await EventDTO.convertToExport(tournament.event) : null,
     event_uuid: tournament.eventUuid,
@@ -47,6 +48,7 @@ module.exports.convertToFile = async (tournament) => {
     tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
     forfeit_win_points: forfeitWinPoints(tournament.forfeit_win_points),
     bye_points: forfeitWinPoints(tournament.bye_points),
+    fide_color_exception: tournament.fide_color_exception === true,
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     rounds: (tournament.rounds) ? await RoundDTO.convertToExportList(tournament.rounds) : [],
   }

@@ -56,6 +56,41 @@ test('checkRound recusa revanche, segundo bye, cor proibida e bye a mais ou a me
   assert.match(rules.checkRound([P(1), P(2)], [[1, 2]], 1), /duas vezes/);
 });
 
+test('exceção de cor da FIDE: só na última rodada, só para os líderes e só com a opção ligada', () => {
+  // Torneio de 4 rodadas, emparceirando a 4ª: até ali eram possíveis 3 pontos,
+  // então líder é quem tem mais de 1,5.
+  const players = [
+    P(1, ['w', 'w'], { score: 2.5 }),
+    P(2, ['b', 'w'], { score: 2 }),
+    P(3, ['w', 'b'], { score: 1.5 }),
+    P(4, ['b', 'b'], { score: 0 }),
+  ];
+  const exempt = rules.colorExemptIds(players, 4, 4, true);
+  assert.deepEqual([...exempt].sort(), [1, 2]);
+  assert.equal(rules.colorExemptIds(players, 4, 4, false).size, 0, 'opção desligada');
+  assert.equal(rules.colorExemptIds(players, 3, 4, true).size, 0, 'não é a última rodada');
+
+  // Os líderes se enfrentam e o 1 (ww) joga de Brancas pela 3ª vez seguida.
+  const pairs = [[1, 2], [4, 3]];
+  assert.match(rules.checkRound(players, pairs, null), /cor/, 'sem a exceção: recusado');
+  assert.equal(rules.checkRound(players, pairs, null, { colorExempt: exempt }), null, 'com a exceção: aceito');
+  // Partida de líder contra não líder: a repetição pode cair no não líder (C3).
+  assert.match(rules.checkRound(players, [[1, 4], [2, 3]], null), /cor/);
+  assert.equal(rules.checkRound(players, [[1, 4], [2, 3]], null, { colorExempt: exempt }), null);
+  // Entre dois não líderes a regra continua: o 4 (bb) não joga de Negras de novo contra o 3.
+  assert.match(rules.checkRound(players, [[1, 2], [3, 4]], null, { colorExempt: exempt }), /Negras/);
+});
+
+test('opção da exceção de cor: desligada por padrão, gravada e alterada', async () => {
+  const T = await createTournament(c, event.uuid, { name: 'Exceção FIDE', rounds_number: 3 });
+  assert.equal((await c.tournaments.get(null, T)).tournament.fide_color_exception, false);
+  const tournament = (await c.tournaments.get(null, T)).tournament;
+  assert.equal((await c.tournaments.update(null, T, { ...tournament, fide_color_exception: true })).ok, 1);
+  assert.equal((await c.tournaments.get(null, T)).tournament.fide_color_exception, true);
+  const T2 = await createTournament(c, event.uuid, { name: 'Exceção FIDE ligada', rounds_number: 3, fide_color_exception: true });
+  assert.equal((await c.tournaments.get(null, T2)).tournament.fide_color_exception, true);
+});
+
 test('limite de rodadas: n - 1 com número par, n com número ímpar', () => {
   assert.deepEqual([2, 3, 4, 5, 10, 11].map(rules.maxSwissRounds), [1, 3, 3, 5, 9, 11]);
   assert.equal(rules.roundsNumberProblem(3, 3), null);

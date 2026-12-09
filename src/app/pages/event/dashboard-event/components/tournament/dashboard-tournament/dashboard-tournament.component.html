@@ -151,6 +151,21 @@
                           Para um jogador que vai faltar, use “Rodadas Habilitadas” na edição do jogador.
                         </small>
                       </div>
+                      <div class="form-group">
+                        <div class="form-check">
+                          <input class="form-check-input" type="checkbox" name="fide_color_exception" id="fide_color_exception"
+                            [(ngModel)]="tournament_edit.fide_color_exception" />
+                          <label class="form-check-label" for="fide_color_exception">
+                            Última rodada: seguir a exceção de cor da FIDE para os líderes
+                          </label>
+                        </div>
+                        <small class="form-text text-muted">
+                          Desligado (padrão): ninguém joga 3 vezes seguidas com a mesma cor nem com 2 cores a mais que a outra.
+                          Ligado: só na última rodada, nas partidas com um líder (quem tem mais da metade dos pontos possíveis),
+                          um dos dois jogadores pode repetir a cor, como permite o Sistema Holandês da FIDE (C.04.3), para que
+                          os líderes joguem entre si. Entre dois jogadores que não são líderes a regra continua valendo.
+                        </small>
+                      </div>
                     }
                     <div class="row">
                       <div class="col-md-6">

@@ -90,6 +90,17 @@ test.describe.serial('Fluxo completo de um torneio', () => {
       expect(await confirmSwal(win)).toContain('Torneio criado com sucesso');
       await win.getByText('Torneio Teste').first().click();
 
+      // Opção da exceção de cor da FIDE: desligada por padrão; ligar e salvar.
+      await win.getByRole('tab', { name: 'Editar' }).click();
+      const fide_option = win.locator('#fide_color_exception');
+      await expect(fide_option).not.toBeChecked();
+      await fide_option.check();
+      await win.locator('button[type=submit]', { hasText: 'Salvar' }).filter({ visible: true }).click();
+      expect(await confirmSwal(win)).toMatch(/sucesso/i);
+      await win.getByRole('tab', { name: 'Jogadores' }).click();
+      await win.getByRole('tab', { name: 'Editar' }).click();
+      await expect(win.locator('#fide_color_exception')).toBeChecked();
+
       // Jogadores
       await win.getByText('Jogadores', { exact: false }).first().click();
       for (const name of PLAYERS) {

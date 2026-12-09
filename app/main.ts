@@ -5,6 +5,22 @@ import * as os from 'os';
 import { pathToFileURL } from 'url';
 
 let win: BrowserWindow = null;
+
+// Uma instância só por pasta de dados: duas janelas no mesmo banco não veem o que
+// a outra fez (resultados lançados numa e não vistos na outra). Abrir o programa
+// de novo só traz para a frente a janela que já está aberta.
+const single_instance = app.requestSingleInstanceLock();
+if (!single_instance) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+  });
+}
 const args = process.argv.slice(1),
   // "npm start" abre o Electron com "--serve": a interface vem do servidor de
   // desenvolvimento do Angular (localhost:4200). Antes só era reconhecido o
@@ -187,6 +203,8 @@ try {
   // Some APIs can only be used after this event occurs.
   // Added 400 ms to fix the black background issue while using transparent window. More detais at https://github.com/electron/electron/issues/15947
   app.on('ready', async () => {
+    // Segunda instância: está fechando, não abre o banco nem janelas.
+    if (!single_instance) return;
     pdf_window = await createPdfWindow();
 
 
@@ -233,7 +251,7 @@ try {
   app.on('activate', () => {
     // On OS X it's common to re-create a window in the app when the
     // dock icon is clicked and there are no other windows open.
-    if (win === null) {
+    if (single_instance && win === null) {
       createWindow();
     }
   });

@@ -14,6 +14,7 @@ const PairingsController = require('./pairing.controller');
 const CategoriesController = require('./category.controller');
 
 const dateHelper = require("../helpers/date.helper");
+const orderingHelper = require("../helpers/ordering.helper");
 
 const TournamentDTO = require("../dto/tournament.dto");
 
@@ -83,7 +84,8 @@ async function create(event, event_uuid, tournament, is_import = false){
         rounds_number: tournament.rounds_number,
         table_start_number: (tournament.table_start_number) ? tournament.table_start_number : 1,
         eventUuid: event_uuid,
-        ordering_sequence: (tournament.ordering_sequence) ? tournament.ordering_sequence : [],
+        // Suíço novo já nasce com a ordem inicial da FIDE (o árbitro pode mudar).
+        ordering_sequence: orderingHelper.orderingFor(tournament),
         tiebreaks: (tournament.tiebreaks) ? tournament.tiebreaks : [],
         forfeit_win_points: normalizeForfeitWinPoints(tournament.forfeit_win_points),
         bye_points: normalizeByePoints(tournament.bye_points),

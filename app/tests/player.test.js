@@ -301,3 +301,18 @@ test('emparceiramento alternativo da 1ª rodada segue o número inicial mesmo co
     bbp.setEnabled(true);
   }
 });
+
+test('suíço sem ordenação configurada: números pelo rating e, sem rating, em ordem alfabética', async () => {
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { rounds_number: 3, ordering_sequence: [] });
+  assert.deepEqual((await c.tournaments.get(null, t)).tournament.ordering_sequence, ['FIDE_RATING', 'NATIONAL_RATING', 'ALPHABETICAL']);
+  // Torneio antigo, gravado sem ordenação.
+  await model('tournament.basic.model').update({ ordering_sequence: [] }, { where: { uuid: t } });
+  const cat = await defaultCategory(c, t);
+  for (const [name, fide_rating] of [['Zeca', null], ['Bia', 1500], ['Ana', null], ['Caio', 1800]]) {
+    await c.players.create(null, t, { name, category_uuid: cat, fide_rating });
+  }
+  assert.equal((await c.rounds.generateRound(null, t)).ok, 1);
+  const players = (await c.players.listFromTournament(null, t)).players.sort((a, b) => a.start_number - b.start_number);
+  assert.deepEqual(players.map((p) => p.name), ['Caio', 'Bia', 'Ana', 'Zeca']);
+});

@@ -657,10 +657,11 @@ async function reorderPlayersSteps(e,tournament_uuid) {
 
       // Ordem configurada no torneio; nos empates (ex.: mesmo rating), ordem
       // alfabética e depois a de inscrição, para o resultado ser sempre o mesmo.
-      // Sem ordenação configurada, mantém a ordem atual (de inscrição).
+      // Sem ordenação configurada: no suíço, a padrão da FIDE (rating, depois
+      // alfabética); nos demais, mantém a ordem atual (de inscrição).
       // Antes os números eram zerados antes de ordenar: com a ordenação
       // "Número inicial" todos ficavam empatados e a ordem saía ao acaso.
-      let orders = (tournament.ordering_sequence || []).map((ordering) => orderingHelper.orderingSqlField(ordering)).filter(Boolean);
+      let orders = orderingHelper.orderingFor(tournament).map((ordering) => orderingHelper.orderingSqlField(ordering)).filter(Boolean);
       if (orders.length > 0) orders.push(["name", "ASC"]);
       orders.push(["start_number", "ASC"], ["createdAt", "ASC"]);
       let players = await Players.findAll({ where: { tournamentUuid: tournament_uuid }, order: orders });

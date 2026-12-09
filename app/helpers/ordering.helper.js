@@ -18,3 +18,13 @@ module.exports.orderingSqlField = (ordering) => {
       return null;
   }
 }
+
+// Ordem inicial padrão do suíço (FIDE C.04.2: rating; sem rating, alfabética).
+// Usada quando o torneio não tem ordenação configurada e em torneios novos.
+module.exports.DEFAULT_SWISS_ORDERING = ["FIDE_RATING", "NATIONAL_RATING", "ALPHABETICAL"];
+
+module.exports.orderingFor = (tournament) => {
+  let sequence = (tournament && Array.isArray(tournament.ordering_sequence)) ? tournament.ordering_sequence : [];
+  if (sequence.length === 0 && tournament && tournament.tournament_type === "SWISS") return module.exports.DEFAULT_SWISS_ORDERING;
+  return sequence;
+};

@@ -243,6 +243,8 @@
   <button class="btn btn-outline-primary btn-functions" (click)="reorderPlayers()" [disabled]="!canReorder()"
     [title]="canReorder() ? 'Numera os jogadores pela ordenação do torneio. Também é feito sozinho ao emparceirar a 1ª rodada.' : 'Depois da 1ª rodada os números iniciais não mudam mais.'">Reordenar Jogadores</button>
   <button class="btn btn-outline-primary btn-functions" (click)="printReport()">Imprimir Lista</button>
+  <button class="btn btn-outline-secondary btn-functions" (click)="updateFromRatingList()"
+    title="Atualiza rating, título, federação e sexo pela lista da FIDE (.zip/.txt) ou por uma lista nacional salva como CSV">Atualizar pela Lista de Rating</button>
 
   <div #printDiv>
     @if (players) {

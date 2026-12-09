@@ -442,6 +442,91 @@ export class PlayersTournamentComponent implements OnInit {
    */
 
 
+  /*
+   * Atualização pela lista de rating (FIDE ou nacional): escolher o ritmo e o
+   * arquivo, ver a prévia e confirmar jogador a jogador.
+   */
+  async updateFromRatingList() {
+    const kind = await Swal.fire({
+      title: 'Atualizar pela lista de rating',
+      html:
+        '<p style="font-size:0.9em;text-align:left">Lista da FIDE: o arquivo <b>players_list.zip</b> baixado em ratings.fide.com/download (ou o .txt de dentro dele).<br>' +
+        'Lista nacional (CBX ou federação): planilha salva como <b>CSV</b>, com as colunas Nome e Rating (e, se tiver, ID, FIDE ID, Fed).<br>' +
+        'Os jogadores são achados pelo ID e, sem ID, pelo nome; nada muda antes da sua confirmação.</p>',
+      input: 'select',
+      inputOptions: { STANDARD: 'Rating clássico', RAPID: 'Rating rápido', BLITZ: 'Rating blitz' },
+      inputValue: 'STANDARD',
+      showCancelButton: true,
+      confirmButtonText: 'Escolher arquivo',
+      cancelButtonText: 'Cancelar',
+    });
+    if (!kind.isConfirmed) return;
+    const file = await this.electronService.ipcRenderer.invoke('controller.ratingList.chooseFile');
+    if (!file || file.ok !== 1) return;
+
+    this.is_requesting_emmiter.emit(true);
+    let preview;
+    try {
+      Swal.fire({ title: 'Lendo a lista...', text: 'A lista da FIDE tem quase 2 milhões de jogadores: pode levar alguns segundos.', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      preview = await this.electronService.ipcRenderer.invoke('controller.ratingList.preview', this.tournament_uuid, file.file_path, kind.value);
+    } finally {
+      Swal.close();
+      this.is_requesting_emmiter.emit(false);
+    }
+    if (!preview || preview.ok !== 1) {
+      Swal.fire({ title: 'Erro', text: (preview && preview.message) || 'Não foi possível ler a lista.', icon: 'error' });
+      return;
+    }
+
+    const labels = { fide_rating: 'Rating FIDE', fide_id: 'ID FIDE', nat_rating: 'Rating nacional', nat_id: 'ID nacional', title: 'Título', federation: 'Federação', sex: 'Sexo' };
+    const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const with_changes = preview.changes.filter((c) => Object.keys(c.fields).length > 0);
+    const unchanged = preview.changes.length - with_changes.length;
+    let html = '<div style="text-align:left;font-size:0.85em;max-height:55vh;overflow:auto">';
+    html += '<p>Lista ' + (preview.kind === 'FIDE' ? 'da FIDE' : 'nacional') + ': ' + preview.changes.length + ' jogador(es) encontrado(s)'
+      + (unchanged ? ', ' + unchanged + ' já atualizado(s)' : '') + '.</p>';
+    if (preview.has_rounds) {
+      html += '<p style="color:#b35c00">O torneio já começou: os números iniciais não mudam com o rating novo.</p>';
+    }
+    if (with_changes.length > 0) {
+      html += '<table class="table table-sm"><thead><tr><th></th><th>Jogador</th><th>Mudanças</th></tr></thead><tbody>';
+      for (const c of with_changes) {
+        const by_name = c.matched_by === 'NOME';
+        const fields = Object.entries(c.fields as Record<string, [unknown, unknown]>).map(([k, [a, b]]) => esc(labels[k] || k) + ': ' + esc(a ?? '—') + ' → <b>' + esc(b ?? '—') + '</b>').join('<br>');
+        html += '<tr><td><input type="checkbox" class="rating-accept" value="' + esc(c.player_uuid) + '" checked></td>'
+          + '<td>' + esc(c.name) + (by_name ? '<br><small style="color:#b35c00">achado pelo nome: ' + esc(c.list_name) + ' (confira)</small>' : '') + '</td>'
+          + '<td>' + fields + '</td></tr>';
+      }
+      html += '</tbody></table>';
+    }
+    if (preview.ambiguous.length > 0) {
+      html += '<p><b>Mais de um jogador com o mesmo nome na lista</b> (informe o ID no cadastro): ' + preview.ambiguous.map((a) => esc(a.name)).join(', ') + '.</p>';
+    }
+    if (preview.not_found.length > 0) {
+      html += '<p><b>Não encontrados:</b> ' + preview.not_found.map((a) => esc(a.name)).join(', ') + '.</p>';
+    }
+    html += '</div>';
+
+    const confirm = await Swal.fire({
+      title: 'Prévia da atualização',
+      html,
+      width: 800,
+      showCancelButton: with_changes.length > 0,
+      showConfirmButton: true,
+      confirmButtonText: with_changes.length > 0 ? 'Atualizar marcados' : 'Fechar',
+      cancelButtonText: 'Cancelar',
+      preConfirm: () => Array.from(document.querySelectorAll('.rating-accept:checked')).map((el) => (el as HTMLInputElement).value),
+    });
+    if (!confirm.isConfirmed || with_changes.length === 0) return;
+    const applied = await this.electronService.ipcRenderer.invoke('controller.ratingList.apply', preview.token, confirm.value);
+    if (applied && applied.ok === 1) {
+      Swal.fire({ title: 'Pronto', text: applied.updated + ' jogador(es) atualizado(s).', icon: 'success' });
+      this.list();
+    } else {
+      Swal.fire({ title: 'Erro', text: (applied && applied.message) || 'Não foi possível atualizar os jogadores.', icon: 'error' });
+    }
+  }
+
   async printReport() {
     this.is_requesting_emmiter.emit(true);
 

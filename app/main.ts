@@ -188,6 +188,7 @@ const round_controller = require("./controllers/round.controller")
 const pairing_controller = require("./controllers/pairing.controller")
 const standing_controller = require("./controllers/standing.controller")
 const tiebreak_controller = require("./controllers/tiebreak.controller")
+const rating_list_controller = require("./controllers/rating-list.controller")
 
 const import_export_controller = require("./controllers/import-export.controller")
 
@@ -228,6 +229,7 @@ try {
       pairing_controller.setEvents(safeIpcMain, generateAndOpenPdf)
       standing_controller.setEvents(safeIpcMain, generateAndOpenPdf)
       tiebreak_controller.setEvents(safeIpcMain)
+      rating_list_controller.setEvents(safeIpcMain)
 
       import_export_controller.setEvents(safeIpcMain)
 

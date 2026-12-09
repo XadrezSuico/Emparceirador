@@ -500,7 +500,12 @@ async function exportTrf(e, tournament_uuid, round_number, options = {}) {
   };
   const save_request = win ? await dialog.showSaveDialog(win, dialog_options) : await dialog.showSaveDialog(dialog_options);
   if (save_request.canceled || !save_request.filePath) return { ok: 0, error: 0, canceled: 1 };
-  await fs.promises.writeFile(save_request.filePath, result.trf, "ascii");
+  try {
+    await fs.promises.writeFile(save_request.filePath, result.trf, "ascii");
+  } catch (error) {
+    console.error(error);
+    return { ok: 0, error: 1, message: "Não foi possível salvar o arquivo TRF (" + (error.code || error.message) + "). Se ele estiver aberto em outro programa, feche-o e tente de novo." };
+  }
   return { ok: 1, error: 0, file_path: save_request.filePath };
 }
 

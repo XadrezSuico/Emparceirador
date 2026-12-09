@@ -35,7 +35,7 @@ test('tabela cruzada do suíço: posição do adversário, cor e resultado; bye,
   assert.deepEqual(table.columns, [1]);
   assert.equal(table.rows.length, 5);
   const row = (name) => table.rows.find((r) => r.name === name);
-  const place = (name) => row(name).place;
+  const place = (name) => row(name).rank;
   // Partida normal: posição do adversário, cor e resultado.
   const a = games1[0].player_a.name, b = games1[0].player_b.name;
   assert.deepEqual(row(a).cells[0], { text: String(place(b)), color: 'b', result: '1', kind: 'game' });
@@ -74,4 +74,21 @@ test('tabela cruzada do Schüring: grade jogador x jogador com X na diagonal', a
     assert.equal(r.cells[i].text, 'X');
     r.cells.forEach((cell, j) => { if (j !== i) assert.equal(cell.text, '½'); });
   });
+});
+
+test('empatados em tudo dividem a colocação, mas o adversário é identificado pelo # da linha', () => {
+  const crosstable = require('../helpers/crosstable.helper');
+  const player = (uuid) => ({ uuid, name: uuid, start_number: uuid.charCodeAt(0) - 96 });
+  const standings = [
+    { place: 1, points: 1, player: player('a') }, { place: 1, points: 1, player: player('b') },
+    { place: 3, points: 0, player: player('c') }, { place: 3, points: 0, player: player('d') },
+  ];
+  const pairings = [
+    { round_number: 1, player_a_uuid: 'a', player_b_uuid: 'c', player_a_result: 1, player_b_result: 0, have_result: true },
+    { round_number: 1, player_a_uuid: 'd', player_b_uuid: 'b', player_a_result: 0, player_b_result: 1, have_result: true },
+  ];
+  const table = crosstable.build({ tournament_type: 'SWISS', standings, pairings, round_count: 1 });
+  assert.deepEqual(table.rows.map((r) => r.rank), [1, 2, 3, 4]);
+  assert.equal(table.rows[0].cells[0].text, '3');
+  assert.equal(table.rows[1].cells[0].text, '4');
 });

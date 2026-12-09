@@ -517,7 +517,7 @@ async function update(e,player){
       let tournament_request = await TournamentsController.get(null, current_player.tournamentUuid);
       if (tournament_request && tournament_request.ok === 1) {
         let last_round = await Rounds.max('number', { where: { tournamentUuid: current_player.tournamentUuid } });
-        let bye_error = requestedBye.validate(tournament_request.tournament, player.rounds_out, Number(last_round) || 0);
+        let bye_error = requestedBye.validate(tournament_request.tournament, player.rounds_out, Number(last_round) || 0, current_player.rounds_out || {});
         if (bye_error) return { ok: 0, error: 1, message: bye_error };
       }
       // Só valida quando o nome muda: torneios antigos podem já ter nomes

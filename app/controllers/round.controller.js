@@ -13,6 +13,7 @@ const StandingsController = require('../controllers/standing.controller');
 const TiebreaksController = require('../controllers/tiebreak.controller');
 
 const dateHelper = require("../helpers/date.helper");
+const requestedBye = require("../helpers/requested-bye.helper");
 const RoundDTO = require("../dto/round.dto");
 const Tournaments = require('../models/tournament.model');
 const Categories = require('../models/category.basic.model');
@@ -847,7 +848,7 @@ async function pairWithBbp(tournament, round_number) {
   let absent = new Map();
   for (let p of players) {
     let round_config = (p.player.rounds_out) ? p.player.rounds_out[round_number] : null;
-    if (round_config && !round_config.status) absent.set(p.uuid, Number(round_config.points) || 0);
+    if (round_config && !round_config.status) absent.set(p.uuid, requestedBye.pointsAtPairing(tournament, p.player.rounds_out, round_number));
   }
   if (players.length - absent.size < 2) {
     return { fallback: "Há menos de 2 jogadores presentes nesta rodada." };
@@ -1058,14 +1059,14 @@ function byePoints(tournament) {
 async function saveSwissPairings(tournament, number, pairings) {
   return saveRoundPairings(tournament, number, pairings, (pairing, table_number) => {
     if (pairing.length === 3) {
-      // Jogador ausente na rodada: recebe os pontos configurados em rounds_out.
-      let round_config = (pairing[0].rounds_out) ? pairing[0].rounds_out[number] : null;
+      // Jogador ausente na rodada: recebe os pontos configurados em rounds_out,
+      // dentro do regulamento do bye pedido (helpers/requested-bye.helper.js).
       return {
         number: table_number,
         player_a_uuid: pairing[0].uuid,
         player_b_uuid: null,
         have_result: true,
-        player_a_result: (round_config && round_config.points) ? round_config.points : 0,
+        player_a_result: requestedBye.pointsAtPairing(tournament, pairing[0].rounds_out, number),
         bye_type: "ABSENT",
       };
     }

@@ -500,7 +500,7 @@ export class PlayersTournamentComponent implements OnInit {
       html += '</tbody></table>';
     }
     if (preview.ambiguous.length > 0) {
-      html += '<p><b>Mais de um jogador com o mesmo nome na lista</b> (informe o ID no cadastro): ' + preview.ambiguous.map((a) => esc(a.name)).join(', ') + '.</p>';
+      html += '<p><b>Não atualizados, confira o cadastro</b> (informe ou corrija o ID): ' + preview.ambiguous.map((a) => esc(a.name) + ' (' + esc(a.reason) + ')').join(', ') + '.</p>';
     }
     if (preview.not_found.length > 0) {
       html += '<p><b>Não encontrados:</b> ' + preview.not_found.map((a) => esc(a.name)).join(', ') + '.</p>';

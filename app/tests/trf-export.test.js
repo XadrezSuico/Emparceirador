@@ -73,3 +73,12 @@ test('TRF do torneio pelo controller, com as rodadas jogadas', async () => {
   const codes = players.map((l) => col(l, 99, 99)).sort().join('');
   assert.equal(codes, '==U');
 });
+
+test('W.O. com meio ponto (regulamento): continua "+" para quem compareceu', () => {
+  const number = new Map([['a', 1], ['b', 2]]);
+  const wo = { round_number: 1, player_a_uuid: 'a', player_b_uuid: 'b', player_a_result: 0.5, player_b_result: 0, player_b_wo: true, have_result: true };
+  assert.equal(trfExport.cell(wo, 'a', number, 1), '   2 w +');
+  assert.equal(trfExport.cell(wo, 'b', number, 1), '   1 b -');
+  const double = { ...wo, player_a_result: 0, player_a_wo: true };
+  assert.equal(trfExport.cell(double, 'a', number, 1), '   2 w -');
+});

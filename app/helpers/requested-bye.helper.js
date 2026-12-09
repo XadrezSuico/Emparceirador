@@ -37,14 +37,20 @@ function pointedByes(rounds_out) {
   return result;
 }
 
-// Confere as rodadas habilitadas de um jogador. Rodadas já emparceiradas
-// (até last_round) não são conferidas: o que foi jogado não muda.
+// Confere as rodadas habilitadas de um jogador. Só os byes com pontos novos
+// (que não estavam em previous_rounds_out) são conferidos: se o regulamento
+// mudar no meio do torneio, o jogador continua podendo ser editado, e o
+// emparceiramento aplica a regra (ver swissAbsentPoints em round.controller).
+// Rodadas já emparceiradas (até last_round) não são conferidas.
 // Devolve null ou a mensagem do problema.
-function validate(tournament, rounds_out, last_round = 0) {
+function validate(tournament, rounds_out, last_round = 0, previous_rounds_out = {}) {
   if (!tournament || tournament.tournament_type !== 'SWISS') return null;
   const c = config(tournament);
   const byes = pointedByes(rounds_out);
-  const blocked = byes.filter((round) => round > last_round && isBlockedRound(tournament, round));
+  const previous = new Set(pointedByes(previous_rounds_out));
+  const added = byes.filter((round) => round > last_round && !previous.has(round));
+  if (added.length === 0) return null;
+  const blocked = added.filter((round) => isBlockedRound(tournament, round));
   if (blocked.length > 0) {
     return 'Pelo regulamento do torneio, nas '.concat(String(c.last_rounds))
       .concat(c.last_rounds === 1 ? ' última rodada' : ' últimas rodadas')
@@ -58,4 +64,20 @@ function validate(tournament, rounds_out, last_round = 0) {
   return null;
 }
 
-module.exports = { config, isBlockedRound, pointedByes, validate };
+// Pontos do bye pedido na hora de emparceirar a rodada, aplicando o
+// regulamento atual: 0 nas últimas rodadas bloqueadas e depois do máximo de
+// byes com pontos (contando os das rodadas anteriores).
+function pointsAtPairing(tournament, rounds_out, round_number) {
+  const entry = (rounds_out || {})[round_number];
+  const points = (entry && Number(entry.points) > 0) ? Number(entry.points) : 0;
+  if (points === 0 || !tournament || tournament.tournament_type !== 'SWISS') return points;
+  if (isBlockedRound(tournament, round_number)) return 0;
+  const c = config(tournament);
+  if (c.max > 0) {
+    const earlier = pointedByes(rounds_out).filter((round) => round < round_number && !isBlockedRound(tournament, round));
+    if (earlier.length >= c.max) return 0;
+  }
+  return points;
+}
+
+module.exports = { config, isBlockedRound, pointedByes, validate, pointsAtPairing };

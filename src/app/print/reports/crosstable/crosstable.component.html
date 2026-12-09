@@ -9,6 +9,7 @@
     <table>
       <thead>
         <tr>
+          <th>#</th>
           <th>Pos.</th>
           <th>No.</th>
           <th class="name">Nome</th>
@@ -27,6 +28,7 @@
       <tbody>
         @for (row of table.rows; track row.uuid) {
           <tr>
+            <td><strong>{{row.rank}}</strong></td>
             <td>{{row.place}}</td>
             <td>{{row.start_number}}</td>
             <td class="name">{{row.name}}</td>
@@ -48,10 +50,10 @@
     </table>
     <p class="legend">
       @if (table.type === 'SWISS') {
-        Em cada rodada: posição do adversário na classificação, cor (b = Brancas, p = Pretas) e resultado.
+        # = número da linha. Em cada rodada: # do adversário, cor (b = Brancas, p = Pretas) e resultado.
         + / - = vitória / derrota por W.O.; bye = bye do emparceiramento; — = rodada sem jogar.
       } @else {
-        Resultado do jogador da linha contra o da coluna (colunas pela posição na classificação). + / - = W.O.
+        Resultado do jogador da linha contra o da coluna (colunas pelo # da linha). + / - = W.O.
       }
     </p>
     <strong>Desempates:</strong>

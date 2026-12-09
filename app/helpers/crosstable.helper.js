@@ -1,7 +1,10 @@
 // Tabela cruzada do torneio (relatório).
 //
-// Suíço: uma linha por jogador, na ordem da classificação; em cada rodada, a
-// posição do adversário na classificação, a cor (b = Brancas, p = Pretas/Negras)
+// Cada linha tem um número (rank) único, na ordem da tabela: empatados em
+// tudo dividem a colocação (place), então a referência ao adversário usa o rank.
+//
+// Suíço: uma linha por jogador, na ordem da classificação; em cada rodada, o
+// rank do adversário, a cor (b = Brancas, p = Pretas/Negras)
 // e o resultado (1, ½, 0; W.O.: + / -). Bye do emparceiramento: "bye";
 // rodada sem jogar (bye pedido, ausência, retirada): "—"; antes da inscrição: vazio.
 //
@@ -36,7 +39,7 @@ function seatOf(pairing, uuid) {
   return null;
 }
 
-function swissCell(pairing, uuid, place_of) {
+function swissCell(pairing, uuid, rank_of) {
   if (!pairing) return { text: '', kind: 'none' };
   const seat = seatOf(pairing, uuid);
   const own_points = (seat === 'a') ? pairing.player_a_result : pairing.player_b_result;
@@ -54,20 +57,21 @@ function swissCell(pairing, uuid, place_of) {
   else if (own_wo) result = '-';
   else if (opp_wo) result = '+';
   else result = resultText(own_points);
-  return { text: String(place_of.get(opponent) || '?'), color, result, kind: 'game' };
+  return { text: String(rank_of.get(opponent) || '?'), color, result, kind: 'game' };
 }
 
 // standings: [{ place, points, tiebreaks: [{ value }], player: {...} }] na ordem da classificação.
 // pairings: [{ round_number, player_a_uuid, player_b_uuid, ... }].
 function build({ tournament_type, standings, pairings, round_count }) {
-  const place_of = new Map(standings.map((s) => [s.player.uuid, s.place]));
+  const rank_of = new Map(standings.map((s, i) => [s.player.uuid, i + 1]));
   const by_round = new Map();
   for (const p of pairings) {
     if (p.round_number > round_count) continue;
     if (!by_round.has(p.round_number)) by_round.set(p.round_number, []);
     by_round.get(p.round_number).push(p);
   }
-  const rows = standings.map((s) => ({
+  const rows = standings.map((s, i) => ({
+    rank: i + 1,
     place: s.place,
     start_number: s.player.start_number,
     name: s.player.name,
@@ -87,7 +91,7 @@ function build({ tournament_type, standings, pairings, round_count }) {
         if (!p.player_b_uuid) continue;
         for (const uuid of [p.player_a_uuid, p.player_b_uuid]) {
           const opp = (uuid === p.player_a_uuid) ? p.player_b_uuid : p.player_a_uuid;
-          const cell = swissCell(p, uuid, place_of);
+          const cell = swissCell(p, uuid, rank_of);
           const key = uuid + '|' + opp;
           if (!results.has(key)) results.set(key, []);
           if (cell.result) results.get(key).push(cell.result);
@@ -99,7 +103,7 @@ function build({ tournament_type, standings, pairings, round_count }) {
         ? { text: 'X', kind: 'self' }
         : { text: (results.get(row.uuid + '|' + other.uuid) || []).join(' '), kind: 'game' });
     }
-    return { type: 'SCHURING', columns: rows.map((r) => r.place), rows };
+    return { type: 'SCHURING', columns: rows.map((r) => r.rank), rows };
   }
 
   const rounds = [];
@@ -107,7 +111,7 @@ function build({ tournament_type, standings, pairings, round_count }) {
   for (const row of rows) {
     row.cells = rounds.map((r) => {
       const pairing = (by_round.get(r) || []).find((p) => seatOf(p, row.uuid));
-      return swissCell(pairing, row.uuid, place_of);
+      return swissCell(pairing, row.uuid, rank_of);
     });
   }
   return { type: 'SWISS', columns: rounds, rows };

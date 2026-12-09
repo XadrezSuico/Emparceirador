@@ -40,9 +40,8 @@ function put(line, column, text) {
   return line.padEnd(column - 1) + text;
 }
 
-function resultCode(points, { forfeit = false } = {}) {
+function resultCode(points) {
   const p = Number(points);
-  if (forfeit) return (p >= 1) ? '+' : '-';
   if (p === 1) return '1';
   if (p === 0.5) return '=';
   if (p === 0) return '0';
@@ -76,8 +75,10 @@ function cell(pairing, place, number_by_uuid, bye_points) {
   if (!opponent) throw new Error('adversário fora do torneio');
   const color = (place === 'a') ? 'w' : 'b';
   let result;
+  // Os campos de W.O. dizem quem venceu, quaisquer que sejam os pontos dados
+  // pelo regulamento (forfeit_win_points pode ser 0, ½ ou 1).
   if (own_wo) result = '-';
-  else if (opp_wo) result = resultCode(own_points, { forfeit: true });
+  else if (opp_wo) result = '+';
   else result = resultCode(own_points);
   return String(opponent).padStart(4) + ' ' + color + ' ' + result;
 }

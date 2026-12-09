@@ -128,3 +128,31 @@ test('prévia e aplicação no torneio', async () => {
   assert.equal(list.find((x) => x.name.startsWith('Marcelo')).fide_rating, null, 'não confirmado: não muda');
   assert.equal((await ratingController.apply(null, p.token)).ok, 0, 'prévia usada não vale de novo');
 });
+
+test('ID repetido no torneio: os dois vão para os ambíguos', async () => {
+  const file = write('players_list_foa.txt', [FIDE_HEADER, ...FIDE_ROWS].join('\r\n') + '\r\n');
+  const r = await ratingList.compare(file, [
+    { uuid: 'x', name: 'Um', fide_id: '1401815' },
+    { uuid: 'y', name: 'Dois', fide_id: '1401815' },
+  ]);
+  assert.equal(r.changes.length, 0);
+  assert.deepEqual(r.ambiguous.map((a) => a.player_uuid).sort(), ['x', 'y']);
+  assert.match(r.ambiguous[0].reason, /repetido/);
+});
+
+test('a leitura não deixa o arquivo aberto (Windows permite substituir a lista)', async () => {
+  // Lista grande o bastante para a leitura parar no meio (como a da FIDE, com 2 milhões de linhas).
+  const filler = Array.from({ length: 20000 }, (_, i) => FIDE_ROWS[3].replace('2100002', String(3000000 + i)));
+  const file = zip('players_list_foa.txt', [FIDE_HEADER, ...FIDE_ROWS, ...filler].join('\r\n') + '\r\n');
+  const opened = [];
+  const original = fs.createReadStream;
+  fs.createReadStream = (...args) => { const st = original(...args); opened.push(st); return st; };
+  try {
+    await ratingList.compare(file, players());
+  } finally {
+    fs.createReadStream = original;
+  }
+  assert.ok(opened.length >= 2, 'teste do tipo + leitura');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(opened.map((st) => st.destroyed), opened.map(() => true));
+});

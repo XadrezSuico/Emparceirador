@@ -77,7 +77,10 @@ async function zipEntry(file_path) {
         name,
         stream: () => {
           const raw = fs.createReadStream(file_path, { start, end: start + compressed - 1 });
-          return (method === 8) ? raw.pipe(zlib.createInflateRaw()) : raw;
+          if (method !== 8) return raw;
+          const inflate = raw.pipe(zlib.createInflateRaw());
+          inflate.source = raw;
+          return inflate;
         },
       };
     }
@@ -85,6 +88,12 @@ async function zipEntry(file_path) {
   } finally {
     await handle.close();
   }
+}
+
+// Fecha o stream e, no ZIP, também o arquivo por trás do descompactador.
+function destroyAll(stream) {
+  if (stream && stream.source) stream.source.destroy();
+  if (stream) stream.destroy();
 }
 
 async function streamToBuffer(stream) {
@@ -223,10 +232,17 @@ async function open(file_path) {
     stream = () => fs.createReadStream(file_path);
   }
   // O início do arquivo diz o tipo: a lista da FIDE começa com "ID Number".
+  // A leitura é interrompida na 1ª linha: o arquivo precisa ser fechado à mão
+  // (senão fica aberto e o Windows não deixa substituí-lo).
   let first = '';
-  const rl_probe = readline.createInterface({ input: stream(), crlfDelay: Infinity });
-  for await (const line of rl_probe) { first = line; break; }
-  rl_probe.close();
+  const probe = stream();
+  const rl_probe = readline.createInterface({ input: probe, crlfDelay: Infinity });
+  try {
+    for await (const line of rl_probe) { first = line; break; }
+  } finally {
+    rl_probe.close();
+    destroyAll(probe);
+  }
 
   if (/^ID Number\s+Name/.test(first)) {
     const layout = fideLayout(first);
@@ -259,10 +275,21 @@ async function compare(file_path, players, { rating_type = 'STANDARD' } = {}) {
   const by_id = new Map();
   const by_fide_id = new Map();
   const by_name = new Map();
+  // ID repetido no torneio (cadastro duplicado ou erro de digitação): não
+  // escolhe um dos dois; os dois vão para "ambíguos".
+  const duplicated = new Map(); // player_uuid -> id repetido
+  const register = (map, id, p) => {
+    if (map.has(id)) {
+      duplicated.set(map.get(id).uuid, id);
+      duplicated.set(p.uuid, id);
+    } else {
+      map.set(id, p);
+    }
+  };
   for (const p of players) {
     const id = String(p[id_field] || '').trim();
-    if (id) by_id.set(id, p);
-    if (!fide && p.fide_id) by_fide_id.set(String(p.fide_id).trim(), p);
+    if (id) register(by_id, id, p);
+    if (!fide && p.fide_id) register(by_fide_id, String(p.fide_id).trim(), p);
     if (!id) {
       const key = nameKey(p.name);
       if (key) {
@@ -293,12 +320,18 @@ async function compare(file_path, players, { rating_type = 'STANDARD' } = {}) {
   }
 
   const ambiguous = [];
+  for (const [uuid, id] of duplicated) {
+    found.delete(uuid);
+    name_hits.delete(uuid);
+    const p = players.find((x) => x.uuid === uuid);
+    ambiguous.push({ player_uuid: uuid, name: p.name, reason: 'ID ' + id + ' repetido no torneio' });
+  }
   for (const [uuid, rows] of name_hits) {
     if (found.has(uuid)) continue;
     const p = players.find((x) => x.uuid === uuid);
     // Dois jogadores do torneio com o mesmo nome também é ambíguo.
     if (rows.length === 1 && by_name.get(nameKey(p.name)).length === 1) found.set(uuid, { row: rows[0], matched_by: 'NOME' });
-    else ambiguous.push({ player_uuid: uuid, name: p.name, options: rows.length });
+    else ambiguous.push({ player_uuid: uuid, name: p.name, options: rows.length, reason: 'mais de um jogador com esse nome' });
   }
 
   const changes = [];

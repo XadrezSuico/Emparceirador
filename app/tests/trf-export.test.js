@@ -13,7 +13,7 @@ test('linha de jogador nas colunas do TRF16, sem acentos', () => {
   ];
   const pairings = [{ round_number: 1, player_a_uuid: 'a', player_b_uuid: 'b', player_a_result: 1, player_b_result: 0, have_result: true }];
   const text = trfExport.build({
-    tournament: { name: 'Aberto', rounds_number: 1, bye_points: 1, event: { name: 'Festival', place: 'Rio Branco', date_start: '12/12/2026', date_finish: '12/12/2026' } },
+    tournament: { name: 'Aberto', rounds_number: 1, bye_points: 1, event: { name: 'Festival', place: 'Rio Branco', date_start: '12/12/2026', date_finish: '12/12/2026', time_control: 'RPD' } },
     standings, pairings, round_count: 1, options: { federation: 'bra', chief_arbiter: 'Árbitro Chefe' },
   });
   const lines = text.split('\r\n');
@@ -24,6 +24,7 @@ test('linha de jogador nas colunas do TRF16, sem acentos', () => {
   assert.ok(lines.includes('062 2'));
   assert.ok(lines.includes('072 1'));
   assert.ok(lines.includes('102 Arbitro Chefe'));
+  assert.ok(lines.includes('122 Rapid'));
   const a = lines.find((l) => l.startsWith('001    1'));
   assert.equal(col(a, 10, 13), 'm FM');
   assert.equal(col(a, 15, 47).trimEnd(), 'Joao Avila');
@@ -81,4 +82,12 @@ test('W.O. com meio ponto (regulamento): continua "+" para quem compareceu', () 
   assert.equal(trfExport.cell(wo, 'b', number, 1), '   1 b -');
   const double = { ...wo, player_a_result: 0, player_a_wo: true };
   assert.equal(trfExport.cell(double, 'a', number, 1), '   2 w -');
+});
+
+test('posição no TRF é única mesmo com colocação dividida', () => {
+  const p = (uuid, n) => ({ uuid, start_number: n, name: uuid });
+  const standings = [{ place: 1, points: 1, player: p('b', 2) }, { place: 1, points: 1, player: p('a', 1) }];
+  const text = trfExport.build({ tournament: { name: 'T', rounds_number: 1, bye_points: 1 }, standings, pairings: [], round_count: 0 });
+  const lines = text.split('\r\n').filter((l) => l.startsWith('001'));
+  assert.deepEqual(lines.map((l) => col(l, 86, 89).trim()), ['2', '1']);
 });

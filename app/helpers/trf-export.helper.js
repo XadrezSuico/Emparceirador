@@ -14,6 +14,9 @@
 // O arquivo é texto ASCII: acentos são retirados para as colunas não
 // desalinharem em programas que leem o arquivo byte a byte.
 
+// Ritmo do evento (códigos do cadastro) no campo 122.
+const TIME_CONTROLS = { STD: 'Standard', RPD: 'Rapid', BTZ: 'Blitz' };
+
 const TITLE_CODES = { GM: 'GM', IM: 'IM', FM: 'FM', CM: 'CM', WGM: 'WGM', WIM: 'WIM', WFM: 'WFM', WCM: 'WCM' };
 
 function ascii(text) {
@@ -89,6 +92,9 @@ function cell(pairing, place, number_by_uuid, bye_points) {
 // options: { federation, chief_arbiter, deputy_arbiter, city }
 function build({ tournament, standings, pairings, round_count, options = {} }) {
   const event = tournament.event || {};
+  // Posição única (colunas 86-89), na ordem da classificação: empatados em tudo
+  // dividem a colocação no sistema, mas no TRF cada jogador tem a sua.
+  const rank_of = new Map(standings.map((s, i) => [s.player.uuid, i + 1]));
   const rows = [...standings].sort((a, b) => Number(a.player.start_number) - Number(b.player.start_number));
   const number_by_uuid = new Map(rows.map((s) => [s.player.uuid, Number(s.player.start_number)]));
   for (const [uuid, n] of number_by_uuid) {
@@ -118,7 +124,7 @@ function build({ tournament, standings, pairings, round_count, options = {} }) {
     ['092', type],
     ['102', ascii(options.chief_arbiter)],
     ['112', ascii(options.deputy_arbiter)],
-    ['122', ascii(event.time_control)],
+    ['122', TIME_CONTROLS[event.time_control] || ascii(event.time_control)],
   ];
   const lines = header.filter(([, value]) => value !== '').map(([code, value]) => code + ' ' + value);
 
@@ -134,7 +140,7 @@ function build({ tournament, standings, pairings, round_count, options = {} }) {
     const born = trfDate(p.borndate);
     if (born) line = put(line, 70, born);
     line = put(line, 81, pointsText(s.points));
-    line = put(line, 86, String(s.place).padStart(4));
+    line = put(line, 86, String(rank_of.get(p.uuid)).padStart(4));
     for (let round = 1; round <= round_count; round++) {
       const found = by_round.get(p.uuid + ':' + round);
       line = put(line, 92 + 10 * (round - 1), found ? cell(found.pairing, found.place, number_by_uuid, tournament.bye_points) : '0000 - Z');

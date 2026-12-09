@@ -66,6 +66,23 @@ const Tournaments = database.define('tournaments', {
     type: Sequelize.STRING,
     defaultValue: "WHITE",
     allowNull: false
+  },
+  // Bye pedido no suíço (ver helpers/requested-bye.helper.js). Torneios antigos
+  // recebem 0 ponto sugerido, como era antes (app/db/migrations.js).
+  requested_bye_points: {
+    type: Sequelize.FLOAT,
+    defaultValue: 0.5,
+    allowNull: false
+  },
+  requested_bye_max: {
+    type: Sequelize.INTEGER,
+    defaultValue: 0,
+    allowNull: false
+  },
+  requested_bye_last_rounds: {
+    type: Sequelize.INTEGER,
+    defaultValue: 0,
+    allowNull: false
   }
 })
 

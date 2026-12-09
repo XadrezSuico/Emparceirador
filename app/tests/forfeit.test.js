@@ -17,10 +17,15 @@ test('migração adiciona as colunas novas em banco antigo, com os padrões', as
   const legacy = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false });
   await legacy.query('CREATE TABLE tournaments (uuid TEXT PRIMARY KEY, name TEXT NOT NULL)');
   await legacy.query('CREATE TABLE pairings (uuid TEXT PRIMARY KEY, number INTEGER NOT NULL)');
+  await legacy.query('CREATE TABLE players (uuid TEXT PRIMARY KEY, name TEXT NOT NULL)');
   await legacy.query("INSERT INTO tournaments (uuid, name) VALUES ('t1', 'Antigo')");
   await legacy.query("INSERT INTO pairings (uuid, number) VALUES ('p1', 1)");
 
-  assert.deepEqual(await runMigrations(legacy), ['tournaments.forfeit_win_points', 'tournaments.bye_points', 'tournaments.fide_color_exception', 'tournaments.initial_color', 'pairings.bye_type']);
+  assert.deepEqual(await runMigrations(legacy), ['tournaments.forfeit_win_points', 'tournaments.bye_points', 'tournaments.fide_color_exception', 'tournaments.initial_color',
+    'tournaments.requested_bye_points', 'tournaments.requested_bye_max', 'tournaments.requested_bye_last_rounds',
+    'players.title', 'players.federation', 'players.sex', 'pairings.bye_type']);
+  const [legacy_bye] = await legacy.query("SELECT requested_bye_points FROM tournaments WHERE uuid = 't1'");
+  assert.equal(legacy_bye[0].requested_bye_points, 0, 'torneios antigos: bye pedido sugere 0 ponto, como antes');
   const [rows] = await legacy.query("SELECT forfeit_win_points, bye_points, fide_color_exception FROM tournaments WHERE uuid = 't1'");
   assert.equal(rows[0].forfeit_win_points, 1);
   assert.equal(rows[0].bye_points, 1);

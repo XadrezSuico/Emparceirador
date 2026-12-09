@@ -20,6 +20,9 @@ export interface Tournament{
   // Suíço: na última rodada, aceitar a exceção de cor da FIDE para os líderes.
   fide_color_exception?:boolean;
   initial_color?:string;
+  requested_bye_points?:number;
+  requested_bye_max?:number;
+  requested_bye_last_rounds?:number;
 
   event_uuid?:string;
 

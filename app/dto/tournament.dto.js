@@ -13,6 +13,18 @@ function initialColor(value) {
 }
 module.exports.initialColor = initialColor;
 
+// Pontos de bye: 0, ½ ou 1.
+function byePointsOr(value, fallback) {
+  const n = Number(value);
+  return ([0, 0.5, 1].includes(n) && value !== null && value !== undefined && value !== '') ? n : fallback;
+}
+function nonNegativeInt(value) {
+  const n = Math.floor(Number(value));
+  return (Number.isFinite(n) && n > 0) ? n : 0;
+}
+module.exports.byePointsOr = byePointsOr;
+module.exports.nonNegativeInt = nonNegativeInt;
+
 module.exports.convertToExport = async (tournament) => {
   return {
     uuid: tournament.uuid,
@@ -26,6 +38,9 @@ module.exports.convertToExport = async (tournament) => {
     bye_points: forfeitWinPoints(tournament.bye_points),
     fide_color_exception: tournament.fide_color_exception === true,
     initial_color: initialColor(tournament.initial_color),
+    requested_bye_points: byePointsOr(tournament.requested_bye_points, 0.5),
+    requested_bye_max: nonNegativeInt(tournament.requested_bye_max),
+    requested_bye_last_rounds: nonNegativeInt(tournament.requested_bye_last_rounds),
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     event: (tournament.event) ? await EventDTO.convertToExport(tournament.event) : null,
     event_uuid: tournament.eventUuid,
@@ -57,6 +72,9 @@ module.exports.convertToFile = async (tournament) => {
     bye_points: forfeitWinPoints(tournament.bye_points),
     fide_color_exception: tournament.fide_color_exception === true,
     initial_color: initialColor(tournament.initial_color),
+    requested_bye_points: byePointsOr(tournament.requested_bye_points, 0.5),
+    requested_bye_max: nonNegativeInt(tournament.requested_bye_max),
+    requested_bye_last_rounds: nonNegativeInt(tournament.requested_bye_last_rounds),
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     rounds: (tournament.rounds) ? await RoundDTO.convertToExportList(tournament.rounds) : [],
   }

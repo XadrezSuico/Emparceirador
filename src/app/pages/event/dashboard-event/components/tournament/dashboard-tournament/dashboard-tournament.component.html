@@ -153,6 +153,33 @@
                         </small>
                       </div>
                       <div class="form-group">
+                        <label for="requested_bye_points">Bye pedido (jogador avisa que não joga a rodada):</label>
+                        <div class="row">
+                          <div class="col-md-4">
+                            <select name="requested_bye_points" id="requested_bye_points" class="form-select"
+                              [(ngModel)]="tournament_edit.requested_bye_points" title="Pontos sugeridos">
+                              <option [ngValue]="0.5">vale 1/2 ponto</option>
+                              <option [ngValue]="0">vale 0 ponto</option>
+                              <option [ngValue]="1">vale 1 ponto</option>
+                            </select>
+                          </div>
+                          <div class="col-md-4">
+                            <input type="number" min="0" name="requested_bye_max" id="requested_bye_max" class="form-control"
+                              [(ngModel)]="tournament_edit.requested_bye_max" title="Máximo de byes com pontos por jogador (0 = sem limite)" />
+                            <small class="form-text text-muted">máx. por jogador (0 = sem limite)</small>
+                          </div>
+                          <div class="col-md-4">
+                            <input type="number" min="0" name="requested_bye_last_rounds" id="requested_bye_last_rounds" class="form-control"
+                              [(ngModel)]="tournament_edit.requested_bye_last_rounds" title="Nas N últimas rodadas o bye pedido vale 0 ponto" />
+                            <small class="form-text text-muted">últimas rodadas em que vale 0</small>
+                          </div>
+                        </div>
+                        <small class="form-text text-muted">
+                          Marcado em “Rodadas Habilitadas” na edição do jogador. Os pontos podem ser mudados jogador a jogador,
+                          dentro dos limites acima (regulamento do torneio).
+                        </small>
+                      </div>
+                      <div class="form-group">
                         <label for="initial_color">Cor do nº 1 na 1ª rodada:</label>
                         <select name="initial_color" id="initial_color" class="form-select"
                           [(ngModel)]="tournament_edit.initial_color" [disabled]="last_round_number > 0">

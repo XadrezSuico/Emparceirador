@@ -316,3 +316,38 @@ test('suíço sem ordenação configurada: números pelo rating e, sem rating, e
   const players = (await c.players.listFromTournament(null, t)).players.sort((a, b) => a.start_number - b.start_number);
   assert.deepEqual(players.map((p) => p.name), ['Caio', 'Bia', 'Ana', 'Zeca']);
 });
+
+test('título, federação e sexo: gravados normalizados e levados no arquivo do evento', async () => {
+  const [t, cat] = await newTournament();
+  const r = await c.players.create(null, t, { name: 'Gisele', category_uuid: cat, title: 'wfm', federation: 'bra', sex: 'f' });
+  assert.equal(r.ok, 1, r.message);
+  let p = (await c.players.get(null, r.data.uuid)).player;
+  assert.deepEqual([p.title, p.federation, p.sex], ['WFM', 'BRA', 'F']);
+  const u = await c.players.update(null, { ...p, title: 'XYZ', federation: 'Brasil', sex: 'x' });
+  assert.equal(u.ok, 1, u.message);
+  p = (await c.players.get(null, r.data.uuid)).player;
+  assert.deepEqual([p.title, p.federation, p.sex], [null, null, null], 'valores inválidos viram vazio');
+  const PlayerDTO = require('../dto/player.dto');
+  const file = await PlayerDTO.convertToFile({ ...p, title: 'IM', federation: 'ARG', sex: 'M' });
+  assert.deepEqual([file.title, file.federation, file.sex], ['IM', 'ARG', 'M']);
+});
+
+test('bye pedido: limites do regulamento do torneio', async () => {
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { rounds_number: 5, requested_bye_max: 1, requested_bye_last_rounds: 2 });
+  const tournament = (await c.tournaments.get(null, t)).tournament;
+  assert.deepEqual([tournament.requested_bye_points, tournament.requested_bye_max, tournament.requested_bye_last_rounds], [0.5, 1, 2]);
+  const cat = await defaultCategory(c, t);
+  const id = (await c.players.create(null, t, { name: 'Hugo', category_uuid: cat })).data.uuid;
+  const p = (await c.players.get(null, id)).player;
+  const out = (entries) => { const r = [...p.rounds_out]; for (const [round, points] of entries) r[round] = { status: false, points }; return r; };
+
+  assert.equal((await c.players.update(null, { ...p, rounds_out: out([[2, 0.5]]) })).ok, 1, 'um bye de ½: permitido');
+  let r = await c.players.update(null, { ...p, rounds_out: out([[1, 0.5], [2, 0.5]]) });
+  assert.equal(r.ok, 0);
+  assert.match(r.message, /no máximo 1 bye/);
+  r = await c.players.update(null, { ...p, rounds_out: out([[4, 0.5]]) });
+  assert.equal(r.ok, 0);
+  assert.match(r.message, /2 últimas rodadas/);
+  assert.equal((await c.players.update(null, { ...p, rounds_out: out([[2, 0.5], [4, 0], [5, 0]]) })).ok, 1, 'bye de 0 ponto no fim e retirada: permitidos');
+});

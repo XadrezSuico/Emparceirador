@@ -19,6 +19,36 @@
         <input type="text" name="borndate" id="borndate" class="form-control" [(ngModel)]="player.borndate"
           mask="00/00/0000" [dropSpecialCharacters]="false" />
         </div>
+        <div class="row">
+          <div class="col-md-4">
+            <div class="form-group">
+              <label for="title">Título:</label>
+              <select name="title" id="title" class="form-select" [(ngModel)]="player.title">
+                <option [ngValue]="null">-</option>
+                @for (t of titles; track t) {
+                  <option [ngValue]="t">{{t}}</option>
+                }
+              </select>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-group">
+              <label for="federation">Federação:</label>
+              <input type="text" name="federation" id="federation" class="form-control" maxlength="3"
+                placeholder="BRA" [(ngModel)]="player.federation" />
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-group">
+              <label for="sex">Sexo:</label>
+              <select name="sex" id="sex" class="form-select" [(ngModel)]="player.sex">
+                <option [ngValue]="null">-</option>
+                <option value="M">Masculino</option>
+                <option value="F">Feminino</option>
+              </select>
+            </div>
+          </div>
+        </div>
         <div class="form-group">
           <label for="category">Categoria: <span class="text-danger">*</span></label>
           <select name="category" id="category" class="form-select" [(ngModel)]="player.category_uuid" required
@@ -131,6 +161,7 @@
         @if (player.uuid && tournament.tournament_type === 'SWISS') {
           <div>
             <h5>Rodadas Habilitadas para Este Jogador:</h5>
+            <small class="form-text text-muted d-block mb-2">{{requestedByeRules()}}</small>
             <ul>
               @for (round_number of counter(tournament.rounds_number,false); track $index; let i = $index) {
                 <li>
@@ -177,7 +208,7 @@
                       }
                       @if (!(playerRoundPoints(i+1) === 0.5)) {
                         <button type="button" class="btn btn-danger" (click)="changePlayerRoundPoints(i+1,0.5)"
-                          [disabled]="last_round_number >= i+1"  >
+                          [disabled]="last_round_number >= i+1 || byeBlocked(i+1)"  >
                           0.5 pts
                         </button>
                       }
@@ -189,7 +220,7 @@
                       }
                       @if (!(playerRoundPoints(i+1) === 1)) {
                         <button type="button" class="btn btn-danger" (click)="changePlayerRoundPoints(i+1,1)"
-                          [disabled]="last_round_number >= i+1">
+                          [disabled]="last_round_number >= i+1 || byeBlocked(i+1)">
                           1 pts
                         </button>
                       }
@@ -222,6 +253,8 @@
             <th scope="col">Nome</th>
             <th scope="col">Data de Nascimento</th>
             <th scope="col">Categoria</th>
+            <th scope="col">Tít.</th>
+            <th scope="col">Fed.</th>
             <th scope="col">Rating<br />Interno</th>
             <th scope="col">Rating<br />XadrezSuíço</th>
             <th scope="col">Rating<br />Nacional</th>
@@ -243,6 +276,8 @@
               @if (!player.category) {
                 <td>-</td>
               }
+              <td>{{player.title}}</td>
+              <td>{{player.federation}}</td>
               <td>{{player.int_rating}}</td>
               <td>{{player.xz_rating}}</td>
               <td>{{player.nat_rating}}</td>

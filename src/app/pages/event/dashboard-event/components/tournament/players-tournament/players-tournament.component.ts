@@ -125,6 +125,9 @@ export class PlayersTournamentComponent implements OnInit {
         uuid: '',
         name:''
       },
+      title: null,
+      federation: null,
+      sex: null,
       // Com uma única categoria (ex.: "Absoluto"), ela já vem selecionada.
       category_uuid: (this.categories.length === 1) ? this.categories[0].uuid : ''
     };
@@ -223,6 +226,31 @@ export class PlayersTournamentComponent implements OnInit {
     }
   }
 
+  titles = ['GM', 'IM', 'FM', 'CM', 'WGM', 'WIM', 'WFM', 'WCM'];
+
+  // Bye pedido nas últimas rodadas: vale 0 ponto pelo regulamento do torneio.
+  byeBlocked(round_number): boolean {
+    let last = Number(this.tournament?.requested_bye_last_rounds) || 0;
+    return last > 0 && Number(round_number) > Number(this.tournament.rounds_number) - last;
+  }
+
+  // Pontos sugeridos ao marcar uma rodada sem jogar (bye pedido).
+  private defaultByePoints(round_number): number {
+    if(this.byeBlocked(round_number)) return 0;
+    let points = Number(this.tournament?.requested_bye_points);
+    return Number.isFinite(points) ? points : 0;
+  }
+
+  requestedByeRules(): string {
+    let points = Number(this.tournament?.requested_bye_points) || 0;
+    let text = 'Rodada desmarcada = bye pedido (o jogador não é emparceirado). Vale '.concat(points === 0.5 ? '½ ponto' : String(points).concat(' ponto')).concat(' por padrão');
+    let max = Number(this.tournament?.requested_bye_max) || 0;
+    let last = Number(this.tournament?.requested_bye_last_rounds) || 0;
+    if(max > 0) text = text.concat('; no máximo ').concat(String(max)).concat(max === 1 ? ' bye com pontos' : ' byes com pontos').concat(' por jogador');
+    if(last > 0) text = text.concat('; nas ').concat(String(last)).concat(last === 1 ? ' última rodada' : ' últimas rodadas').concat(' vale 0 ponto');
+    return text.concat('.');
+  }
+
   async changePlayerRoundEnabled(round_number){
     if(round_number){
       if(!this.player.rounds_out){
@@ -230,10 +258,14 @@ export class PlayersTournamentComponent implements OnInit {
       }
       if(this.player.rounds_out[round_number]){
         this.player.rounds_out[round_number].status = !this.player.rounds_out[round_number].status;
+        // Ao desmarcar a rodada, sugere os pontos do regulamento do torneio.
+        if(!this.player.rounds_out[round_number].status){
+          this.player.rounds_out[round_number].points = this.defaultByePoints(round_number);
+        }
       }else{
         this.player.rounds_out[round_number] = {
           status: false,
-          points: 0
+          points: this.defaultByePoints(round_number)
         };
       }
       return true;

@@ -27,6 +27,10 @@ export interface Player{
   fide_id?:number;
   fide_rating?:number;
 
+  title?:string;      // GM, IM, FM, CM, WGM, WIM, WFM, WCM
+  federation?:string; // código FIDE de 3 letras (ex.: BRA)
+  sex?:string;        // M ou F
+
   standings?:Array<Standing>;
   rounds_out?:Array<any>;
 }

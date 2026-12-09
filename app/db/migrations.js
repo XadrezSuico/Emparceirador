@@ -34,6 +34,13 @@ const MIGRATIONS = [
     column: 'initial_color',
     definition: { type: Sequelize.STRING, allowNull: false, defaultValue: 'WHITE' },
   },
+  // Bye pedido: torneios antigos sugerem 0 ponto, como antes.
+  { table: 'tournaments', column: 'requested_bye_points', definition: { type: Sequelize.FLOAT, allowNull: false, defaultValue: 0 } },
+  { table: 'tournaments', column: 'requested_bye_max', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
+  { table: 'tournaments', column: 'requested_bye_last_rounds', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
+  { table: 'players', column: 'title', definition: { type: Sequelize.STRING, allowNull: true } },
+  { table: 'players', column: 'federation', definition: { type: Sequelize.STRING, allowNull: true } },
+  { table: 'players', column: 'sex', definition: { type: Sequelize.STRING, allowNull: true } },
   {
     // Tipo da rodada sem adversário: "PAB" (bye do emparceiramento) ou "ABSENT"
     // (ausência). Nulo nos emparceiramentos antigos.

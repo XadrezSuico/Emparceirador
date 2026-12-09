@@ -72,6 +72,21 @@ const Players = database.define('players', {
     type: Sequelize.INTEGER,
     allowNull: true
   },
+  // Título FIDE (GM, IM, FM, CM, WGM, WIM, WFM, WCM), federação (código de 3
+  // letras da FIDE, ex.: BRA) e sexo (M/F). Usados no TRF, na lista de rating e
+  // na premiação. Adicionadas por app/db/migrations.js em bancos antigos.
+  title: {
+    type: Sequelize.STRING,
+    allowNull: true
+  },
+  federation: {
+    type: Sequelize.STRING,
+    allowNull: true
+  },
+  sex: {
+    type: Sequelize.STRING,
+    allowNull: true
+  },
 
   rounds_out: {
     type: Sequelize.JSON,

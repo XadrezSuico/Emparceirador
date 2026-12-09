@@ -28,6 +28,10 @@ module.exports.convertToExport = async (player) => {
     fide_id: player.fide_id,
     fide_rating: player.fide_rating,
 
+    title: player.title || null,
+    federation: player.federation || null,
+    sex: player.sex || null,
+
     category_uuid: player.categoryUuid,
     tournament_uuid: player.tournamentUuid,
 
@@ -97,6 +101,10 @@ module.exports.convertToFile = async (player) => {
 
     fide_id: player.fide_id,
     fide_rating: player.fide_rating,
+
+    title: player.title || null,
+    federation: player.federation || null,
+    sex: player.sex || null,
 
     category_uuid: player.category_uuid,
     tournament_uuid: player.tournament_uuid,

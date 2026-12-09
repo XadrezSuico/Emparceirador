@@ -104,7 +104,10 @@ export class DashboardTournamentComponent implements OnInit {
     forfeit_win_points: 1,
     bye_points: 1,
     fide_color_exception: false,
-    initial_color: "WHITE"
+    initial_color: "WHITE",
+    requested_bye_points: 0.5,
+    requested_bye_max: 0,
+    requested_bye_last_rounds: 0
   };
 
   last_round_number:number = 0;
@@ -226,7 +229,10 @@ export class DashboardTournamentComponent implements OnInit {
           forfeit_win_points: 1,
           bye_points: 1,
           fide_color_exception: false,
-          initial_color: "WHITE"
+          initial_color: "WHITE",
+          requested_bye_points: 0.5,
+          requested_bye_max: 0,
+          requested_bye_last_rounds: 0
         };
 
         Swal.fire({

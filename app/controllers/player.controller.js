@@ -22,6 +22,7 @@ const RoundsController = require('../controllers/round.controller');
 
 const dateHelper = require("../helpers/date.helper");
 const orderingHelper = require("../helpers/ordering.helper");
+const requestedBye = require("../helpers/requested-bye.helper");
 
 const PlayerDTO = require("../dto/player.dto");
 
@@ -56,6 +57,26 @@ module.exports.remove = remove;
 module.exports.withdraw = withdraw;
 module.exports.reorderPlayers = reorderPlayers;
 module.exports.generateTemporaryTournamentInfos = generateTemporaryTournamentInfos;
+
+// Títulos FIDE aceitos (o resto vira vazio).
+const TITLES = ["GM", "IM", "FM", "CM", "WGM", "WIM", "WFM", "WCM"];
+function normalizeTitle(title) {
+  let value = String(title || "").trim().toUpperCase();
+  return TITLES.includes(value) ? value : null;
+}
+// Federação: código de 3 letras da FIDE (ex.: BRA).
+function normalizeFederation(federation) {
+  let value = String(federation || "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(value) ? value : null;
+}
+function normalizeSex(sex) {
+  let value = String(sex || "").trim().toUpperCase();
+  return (value === "M" || value === "F") ? value : null;
+}
+module.exports.normalizeTitle = normalizeTitle;
+module.exports.normalizeFederation = normalizeFederation;
+module.exports.normalizeSex = normalizeSex;
+module.exports.TITLES = TITLES;
 
 // '' (nenhuma categoria escolhida) não é um UUID válido e viola a chave estrangeira
 // categoryUuid -> categories.uuid. Usado na importação, que aceita arquivos antigos
@@ -185,6 +206,9 @@ async function create(event, tournament_uuid, player){
 
         fide_id: player.fide_id,
         fide_rating: player.fide_rating,
+        title: normalizeTitle(player.title),
+        federation: normalizeFederation(player.federation),
+        sex: normalizeSex(player.sex),
 
         rounds_out: rounds_out,
 
@@ -257,6 +281,9 @@ async function Import(event, tournament_uuid, player, is_import = false) {
 
       fide_id: player.fide_id,
       fide_rating: player.fide_rating,
+      title: normalizeTitle(player.title),
+      federation: normalizeFederation(player.federation),
+      sex: normalizeSex(player.sex),
 
       rounds_out: (is_import && player.rounds_out) ? player.rounds_out : rounds_out,
 
@@ -486,6 +513,13 @@ async function update(e,player){
       if (category_error) {
         return { ok: 0, error: 1, message: category_error };
       }
+      // Bye pedido: limites do regulamento do torneio.
+      let tournament_request = await TournamentsController.get(null, current_player.tournamentUuid);
+      if (tournament_request && tournament_request.ok === 1) {
+        let last_round = await Rounds.max('number', { where: { tournamentUuid: current_player.tournamentUuid } });
+        let bye_error = requestedBye.validate(tournament_request.tournament, player.rounds_out, Number(last_round) || 0);
+        if (bye_error) return { ok: 0, error: 1, message: bye_error };
+      }
       // Só valida quando o nome muda: torneios antigos podem já ter nomes
       // repetidos, e editar outros dados desses jogadores precisa continuar possível.
       if (normalizePlayerName(player.name) !== normalizePlayerName(current_player.name)) {
@@ -515,6 +549,9 @@ async function update(e,player){
 
         fide_id: player.fide_id,
         fide_rating: player.fide_rating,
+        title: normalizeTitle(player.title),
+        federation: normalizeFederation(player.federation),
+        sex: normalizeSex(player.sex),
 
         categoryUuid: normalizeCategoryUuid(player.category_uuid),
         rounds_out: player.rounds_out,

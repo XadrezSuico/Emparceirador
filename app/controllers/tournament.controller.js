@@ -91,6 +91,9 @@ async function create(event, event_uuid, tournament, is_import = false){
         bye_points: normalizeByePoints(tournament.bye_points),
         fide_color_exception: tournament.fide_color_exception === true,
         initial_color: TournamentDTO.initialColor(tournament.initial_color),
+        requested_bye_points: TournamentDTO.byePointsOr(tournament.requested_bye_points, 0.5),
+        requested_bye_max: TournamentDTO.nonNegativeInt(tournament.requested_bye_max),
+        requested_bye_last_rounds: TournamentDTO.nonNegativeInt(tournament.requested_bye_last_rounds),
       })
 
       // A categoria é obrigatória para o jogador: todo torneio nasce com "Absoluto".
@@ -120,6 +123,9 @@ async function Import(event, event_uuid, tournament, is_import = false) {
       bye_points: normalizeByePoints(tournament.bye_points),
       fide_color_exception: tournament.fide_color_exception === true,
       initial_color: TournamentDTO.initialColor(tournament.initial_color),
+      requested_bye_points: TournamentDTO.byePointsOr(tournament.requested_bye_points, 0.5),
+      requested_bye_max: TournamentDTO.nonNegativeInt(tournament.requested_bye_max),
+      requested_bye_last_rounds: TournamentDTO.nonNegativeInt(tournament.requested_bye_last_rounds),
     })
 
 
@@ -245,6 +251,9 @@ async function updateSteps(uuid, tournament){
     fide_color_exception: tournament.fide_color_exception === true,
     // Depois da 1ª rodada a cor inicial já foi usada (e o sorteio, feito): não muda.
     initial_color: (paired_rounds > 0) ? TournamentDTO.initialColor(current.initial_color) : TournamentDTO.initialColor(tournament.initial_color),
+    requested_bye_points: TournamentDTO.byePointsOr(tournament.requested_bye_points, 0.5),
+    requested_bye_max: TournamentDTO.nonNegativeInt(tournament.requested_bye_max),
+    requested_bye_last_rounds: TournamentDTO.nonNegativeInt(tournament.requested_bye_last_rounds),
   },{
     where:{
       uuid:uuid

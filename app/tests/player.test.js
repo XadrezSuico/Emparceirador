@@ -270,3 +270,34 @@ test('reordenar com a ordenação "Número inicial" mantém a ordem atual', asyn
   const players = (await c.players.listFromTournament(null, t)).players.sort((a, b) => a.start_number - b.start_number);
   assert.deepEqual(players.map((p) => p.name), ['Zeca', 'Ana', 'Mia']);
 });
+
+test('Schüring: a 1ª rodada não muda a ordem dos números iniciais', async () => {
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { tournament_type: 'SCHURING', rounds_number: null, ordering_sequence: ['FIDE_RATING'] });
+  const cat = await defaultCategory(c, t);
+  for (const [name, fide_rating] of [['Zeca', 1000], ['Ana', 1500], ['Mia', 2000]]) await c.players.create(null, t, { name, category_uuid: cat, fide_rating });
+  const g = await c.rounds.generateRound(null, t);
+  assert.equal(g.ok, 1, g.message);
+  const players = (await c.players.listFromTournament(null, t)).players.sort((a, b) => a.start_number - b.start_number);
+  assert.deepEqual(players.map((p) => p.name), ['Zeca', 'Ana', 'Mia']);
+});
+
+test('emparceiramento alternativo da 1ª rodada segue o número inicial mesmo com rating empatado', async () => {
+  const bbp = require('../helpers/bbp-pairings.helper');
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { rounds_number: 3, ordering_sequence: ['FIDE_RATING'] });
+  const cat = await defaultCategory(c, t);
+  for (const name of ['Zeca', 'Ana', 'Mia', 'Bia']) await c.players.create(null, t, { name, category_uuid: cat });
+  bbp.setEnabled(false);
+  try {
+    const g = await c.rounds.generateRound(null, t);
+    assert.equal(g.ok, 1, g.message);
+    const pairings = (await c.pairings.listFromRound(null, g.data.uuid)).pairings;
+    const board = (n) => pairings.find((p) => p.number === n);
+    // Sem rating: Ana=1, Bia=2, Mia=3, Zeca=4. Mesa 1: 1 x 3; mesa 2: 4 x 2.
+    assert.deepEqual([board(1).player_a.name, board(1).player_b.name], ['Ana', 'Mia']);
+    assert.deepEqual([board(2).player_a.name, board(2).player_b.name], ['Zeca', 'Bia']);
+  } finally {
+    bbp.setEnabled(true);
+  }
+});

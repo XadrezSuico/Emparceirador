@@ -322,14 +322,15 @@ async function generateRound(e,tournament_uuid){
     // Rodada, emparceiramentos e classificação são gravados juntos: se algo
     // falhar no meio, nada fica gravado (no Schüring, nenhuma das rodadas).
     let generated = await withTransaction(async () => {
-      // 1ª rodada: os números iniciais (cabeças de chave) passam a seguir a
-      // ordenação do torneio (ex.: rating). Antes ficavam na ordem de inscrição
-      // se o árbitro não clicasse em "Reordenar Jogadores".
+      // 1ª rodada do suíço: os números iniciais (cabeças de chave) passam a
+      // seguir a ordenação do torneio (ex.: rating). Antes ficavam na ordem de
+      // inscrição se o árbitro não clicasse em "Reordenar Jogadores". No Schüring
+      // a ordem dos números é a do sorteio/inscrição feita pelo árbitro: não muda.
       let first_round_check = await getRoundsCount(null, tournament_uuid);
       if (!first_round_check || first_round_check.ok !== 1) {
         return { ok: 0, error: 1, message: "Não foi possível verificar as rodadas do torneio." };
       }
-      if (first_round_check.count === 0) {
+      if (first_round_check.count === 0 && tournament.tournament_type === "SWISS") {
         let reorder = await PlayersController.reorderPlayers(null, tournament_uuid);
         if (!reorder || reorder.ok !== 1) {
           return { ok: 0, error: 1, message: (reorder && reorder.message) ? reorder.message : "Não foi possível ordenar os jogadores antes da 1ª rodada." };
@@ -550,7 +551,8 @@ async function generateFirstRoundSwiss(tournament){
   let outs = [];
   let players = [];
 
-  let retorno_players = await PlayersController.listFromTournament(null, tournament.uuid, tournament.ordering_sequence);
+  // Pelo número inicial (já ordenado pela ordenação do torneio em generateRound).
+  let retorno_players = await PlayersController.listFromTournament(null, tournament.uuid, ["START_NUMBER", "ALPHABETICAL"]);
   if(retorno_players.ok === 1){
 
     for (let player of retorno_players.players) {

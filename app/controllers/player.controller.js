@@ -236,7 +236,13 @@ async function Import(event, tournament_uuid, player, is_import = false) {
       city: player.city,
       club: player.club,
 
-      start_number: (await getLastNumber(tournament_uuid)) + 1,
+      // Arquivo do evento (importação ou cópia de segurança): mantém o número
+      // inicial e as rodadas habilitadas gravados. Antes os números eram refeitos
+      // na ordem do arquivo e as ausências/retiradas se perdiam, e o
+      // emparceiramento das rodadas seguintes mudava.
+      start_number: (is_import && Number.isInteger(Number(player.start_number)) && Number(player.start_number) > 0)
+        ? Number(player.start_number)
+        : (await getLastNumber(tournament_uuid)) + 1,
 
       borndate: (player.borndate) ? dateHelper.convertToSql(player.borndate) : null,
 
@@ -252,7 +258,7 @@ async function Import(event, tournament_uuid, player, is_import = false) {
       fide_id: player.fide_id,
       fide_rating: player.fide_rating,
 
-      rounds_out: rounds_out,
+      rounds_out: (is_import && player.rounds_out) ? player.rounds_out : rounds_out,
 
       categoryUuid: normalizeCategoryUuid(player.category_uuid),
       tournamentUuid: tournament_uuid,
@@ -651,10 +657,12 @@ async function reorderPlayersSteps(e,tournament_uuid) {
 
       // Ordem configurada no torneio; nos empates (ex.: mesmo rating), ordem
       // alfabética e depois a de inscrição, para o resultado ser sempre o mesmo.
+      // Sem ordenação configurada, mantém a ordem atual (de inscrição).
       // Antes os números eram zerados antes de ordenar: com a ordenação
       // "Número inicial" todos ficavam empatados e a ordem saía ao acaso.
       let orders = (tournament.ordering_sequence || []).map((ordering) => orderingHelper.orderingSqlField(ordering)).filter(Boolean);
-      orders.push(["name", "ASC"], ["createdAt", "ASC"]);
+      if (orders.length > 0) orders.push(["name", "ASC"]);
+      orders.push(["start_number", "ASC"], ["createdAt", "ASC"]);
       let players = await Players.findAll({ where: { tournamentUuid: tournament_uuid }, order: orders });
 
       // Atualiza apenas o número inicial (sem passar pela validação completa

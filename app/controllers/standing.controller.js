@@ -174,8 +174,10 @@ async function listFromRound(e,tournament_uuid,round_uuid) {
         tournamentUuid:tournament_uuid,
         roundUuid:round_uuid,
       },
+      // Empatados em tudo dividem a colocação: entre eles, pelo número inicial.
       order:[
-        ["place","ASC"]
+        ["place","ASC"],
+        [{ model: Players, as: "player" }, "start_number", "ASC"]
       ],
       include:[
         {
@@ -229,8 +231,10 @@ async function listFromCategory(e,tournament_uuid,category_uuid=null,round_uuid=
     }
     const standings = await Standings.findAll({
       where:where,
+      // Empatados em tudo dividem a colocação: entre eles, pelo número inicial.
       order:[
-        ["category_place","ASC"]
+        ["category_place","ASC"],
+        [{ model: Players, as: "player" }, "start_number", "ASC"]
       ],
       include: [
         {

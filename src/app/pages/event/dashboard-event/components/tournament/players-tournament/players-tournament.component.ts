@@ -86,7 +86,7 @@ export class PlayersTournamentComponent implements OnInit {
   }
   async list(){
     let  retorno = await this.electronService.ipcRenderer.invoke("controller.players.listByTournament", this.tournament_uuid, [Ordering.START_NUMBER, Ordering.ALPHABETICAL]);
-    if(retorno.ok){
+    if(retorno && retorno.ok){
       this.players = retorno.players;
     }
   }
@@ -95,7 +95,7 @@ export class PlayersTournamentComponent implements OnInit {
     // possível cadastrar jogadores (a categoria é obrigatória).
     await this.electronService.ipcRenderer.invoke("controller.categories.ensureDefault", this.tournament_uuid);
     let  retorno = await this.electronService.ipcRenderer.invoke("controller.categories.listFromTournament", this.tournament_uuid);
-    if(retorno.ok){
+    if(retorno && retorno.ok){
       this.categories = retorno.categories;
 
     }
@@ -104,7 +104,7 @@ export class PlayersTournamentComponent implements OnInit {
 
   async get(content,uuid){
     let  retorno = await this.electronService.ipcRenderer.invoke("controller.players.get", uuid);
-    if(retorno.ok){
+    if(retorno && retorno.ok){
       this.player = JSON.parse(JSON.stringify(retorno.player));
       this.player_from = JSON.parse(JSON.stringify(retorno.player));
 
@@ -368,7 +368,7 @@ export class PlayersTournamentComponent implements OnInit {
 
   async reorderPlayers(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.players.reorderPlayers", this.tournament_uuid);
-    if(retorno.ok){
+    if(retorno && retorno.ok){
       this.list();
 
 

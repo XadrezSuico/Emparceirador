@@ -241,28 +241,36 @@ async function export_event(event_uuid){
 const EXPORT_FAILURE_REPEAT_MS = 5 * 60 * 1000;
 const export_failures = new Map();
 
+// Devolve quantas janelas receberam o aviso.
 function notifyVisibleWindows(channel, payload) {
+  let sent = 0;
   for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed() && win.isVisible()) win.webContents.send(channel, payload);
+    if (!win.isDestroyed() && win.isVisible()) {
+      win.webContents.send(channel, payload);
+      sent++;
+    }
   }
+  return sent;
 }
 
 async function exportFailed(event_uuid, error) {
   const now = Date.now();
   const last = export_failures.get(event_uuid);
-  if (last && now - last.notified_at < EXPORT_FAILURE_REPEAT_MS) return;
-  export_failures.set(event_uuid, { notified_at: now });
+  if (last && last.notified_at !== null && now - last.notified_at < EXPORT_FAILURE_REPEAT_MS) return;
+  // Falha registrada; o aviso só conta como dado se chegou a alguma janela.
+  export_failures.set(event_uuid, { notified_at: null });
   let file_path = null;
   try {
     const event_request = await EventsController.get(null, event_uuid);
     if (event_request && event_request.ok === 1) file_path = event_request.event.file_path;
   } catch (e) { /* só para a mensagem */ }
-  notifyVisibleWindows("controllers.events.export.error", {
+  const sent = notifyVisibleWindows("controllers.events.export.error", {
     message: "Não foi possível gravar o arquivo do evento"
       .concat((file_path) ? " em \"".concat(file_path).concat("\"") : "")
       .concat(". Os dados continuam salvos no programa, mas o arquivo não está atualizado. Confira se o pen drive ou a pasta ainda estão acessíveis; o programa tenta de novo a cada alteração.")
       .concat((error && error.message) ? " (".concat(error.message).concat(")") : ""),
   });
+  if (sent > 0) export_failures.set(event_uuid, { notified_at: now });
 }
 
 function exportSucceeded(event_uuid) {
@@ -377,7 +385,7 @@ async function checkIds(event){
         ids[tournament.uuid] = tournament.uuid;
       }
 
-      for (let category of tournament.categories) {
+      for (let category of (tournament.categories || [])) {
         let category_check = await CategoriesController.get(null, category.uuid)
         if (category_check.ok === 1) {
           ids[category.uuid] = uuid();
@@ -386,7 +394,7 @@ async function checkIds(event){
         }
       }
 
-      for (let player of tournament.players) {
+      for (let player of (tournament.players || [])) {
         let player_check = await PlayersController.get(null, player.uuid)
         if (player_check.ok === 1) {
           ids[player.uuid] = uuid();
@@ -395,7 +403,7 @@ async function checkIds(event){
         }
       }
 
-      for (let round of tournament.rounds) {
+      for (let round of (tournament.rounds || [])) {
         let round_check = await RoundsController.get(null, round.uuid)
         if (round_check.ok === 1) {
           ids[round.uuid] = uuid();
@@ -404,7 +412,7 @@ async function checkIds(event){
         }
 
 
-        for (let pairing of round.pairings) {
+        for (let pairing of (round.pairings || [])) {
           let pairing_check = await PairingsController.get(null, pairing.uuid)
           if (pairing_check.ok === 1) {
             ids[pairing.uuid] = uuid();

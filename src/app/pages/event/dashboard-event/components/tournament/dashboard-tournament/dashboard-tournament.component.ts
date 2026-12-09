@@ -310,6 +310,16 @@ export class DashboardTournamentComponent implements OnInit {
         this.last_round_number = retorno.round.number;
         this.selected_round_number = this.last_round_number;
 
+        // A 1ª rodada pode mudar o torneio (cor inicial sorteada): recarrega os dados.
+        if(Number(retorno.round.number) === 1){
+          let tournament_request = await this.electronService.ipcRenderer.invoke("controller.tournaments.get", this.tournament_uuid);
+          if(tournament_request && tournament_request.ok === 1){
+            this.tournament = tournament_request.tournament;
+            this.tournament_edit = JSON.parse(JSON.stringify(tournament_request.tournament));
+            this.registerNotSelectedOrdering();
+          }
+        }
+
         this.onResultChange();
       }
     }else{

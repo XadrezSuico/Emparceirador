@@ -393,38 +393,52 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
     return result.isConfirmed;
   }
 
-  async setEmptyResult(){
-    if(this.row_selected >= 0 && this.row_selected < this.pairings.length){
-      if(!this.pairings[this.row_selected].is_bye){
-        if(!(await this.confirmPastRoundChange())) return;
-        this.pairings[this.row_selected].player_a_result = null;
-        this.pairings[this.row_selected].player_b_result = null;
-        this.pairings[this.row_selected].player_a_wo = null;
-        this.pairings[this.row_selected].player_b_wo = null;
-        this.pairings[this.row_selected].have_result = false;
-
-        await this.updateResult(this.pairings[this.row_selected]);
-      }
+  // Mesa selecionada para lançar resultado, guardada antes de qualquer
+  // confirmação: enquanto a janela de confirmação está aberta a seleção não
+  // pode mudar o destino do resultado.
+  private selectedGame(): number {
+    if(this.row_selected >= 0 && this.row_selected < this.pairings.length && !this.pairings[this.row_selected].is_bye){
+      return this.row_selected;
     }
+    return -1;
+  }
+
+  // Depois de lançar, passa para a mesa seguinte (se houver).
+  private async saveResultAndAdvance(index: number){
+    this.row_selected = index;
+    if(index + 1 < this.pairings.length){
+      this.row_selected = index + 1;
+    }
+    await this.updateResult(this.pairings[index]);
+  }
+
+  async setEmptyResult(){
+    let index = this.selectedGame();
+    if(index < 0) return;
+    if(!(await this.confirmPastRoundChange())) return;
+    let pairing = this.pairings[index];
+    pairing.player_a_result = null;
+    pairing.player_b_result = null;
+    pairing.player_a_wo = null;
+    pairing.player_b_wo = null;
+    pairing.have_result = false;
+
+    this.row_selected = index;
+    await this.updateResult(pairing);
   }
 
   async setResult(player_a,player_b){
-    if(this.row_selected >= 0 && this.row_selected < this.pairings.length){
-      if(!this.pairings[this.row_selected].is_bye){
-        if(!(await this.confirmPastRoundChange())) return;
-        this.pairings[this.row_selected].player_a_result = player_a;
-        this.pairings[this.row_selected].player_b_result = player_b;
-        this.pairings[this.row_selected].player_a_wo = false;
-        this.pairings[this.row_selected].player_b_wo = false;
-        this.pairings[this.row_selected].have_result = true;
+    let index = this.selectedGame();
+    if(index < 0) return;
+    if(!(await this.confirmPastRoundChange())) return;
+    let pairing = this.pairings[index];
+    pairing.player_a_result = player_a;
+    pairing.player_b_result = player_b;
+    pairing.player_a_wo = false;
+    pairing.player_b_wo = false;
+    pairing.have_result = true;
 
-        if(this.row_selected + 1 < this.pairings.length){
-          await this.updateResult(this.pairings[this.row_selected++]);
-        }else{
-          await this.updateResult(this.pairings[this.row_selected]);
-        }
-      }
-    }
+    await this.saveResultAndAdvance(index);
   }
   // Pontos da vitória por W.O. definidos no torneio (padrão 1).
   forfeitWinPoints(): number {
@@ -434,23 +448,17 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
 
   // player_a/player_b: 1 = vencedor por W.O., 0 = ausente.
   async setResultWO(player_a,player_b){
-    if(this.row_selected >= 0 && this.row_selected < this.pairings.length){
-      if(!this.pairings[this.row_selected].is_bye){
-        if(!(await this.confirmPastRoundChange())) return;
-        this.pairings[this.row_selected].player_a_result = (player_a) ? this.forfeitWinPoints() : 0;
-        this.pairings[this.row_selected].player_b_result = (player_b) ? this.forfeitWinPoints() : 0;
-        this.pairings[this.row_selected].player_a_wo = (player_a) ? false : true;
-        this.pairings[this.row_selected].player_b_wo = (player_b) ? false : true;
-        this.pairings[this.row_selected].have_result = true;
+    let index = this.selectedGame();
+    if(index < 0) return;
+    if(!(await this.confirmPastRoundChange())) return;
+    let pairing = this.pairings[index];
+    pairing.player_a_result = (player_a) ? this.forfeitWinPoints() : 0;
+    pairing.player_b_result = (player_b) ? this.forfeitWinPoints() : 0;
+    pairing.player_a_wo = (player_a) ? false : true;
+    pairing.player_b_wo = (player_b) ? false : true;
+    pairing.have_result = true;
 
-        if(this.row_selected + 1 < this.pairings.length){
-          await this.updateResult(this.pairings[this.row_selected++]);
-        }else{
-          await this.updateResult(this.pairings[this.row_selected]);
-        }
-
-      }
-    }
+    await this.saveResultAndAdvance(index);
   }
 
   async updateResult(pairing){
@@ -687,6 +695,8 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
 
   @HostListener('document:keypress', ['$event'])
   handleKeyboardEvent(event: KeyboardEvent) {
+    // Com uma janela de diálogo aberta, as teclas são dela (ex.: confirmação).
+    if(Swal.isVisible()) return true;
     if(this.pointsButtonsEnabled()){
       switch(event.key){
         case "0":
@@ -729,6 +739,7 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
   }
   @HostListener('document:keydown', ['$event'])
   handleKeyboardDownEvent(event: KeyboardEvent) {
+    if(Swal.isVisible()) return true;
     switch(event.key){
       case "ArrowUp":
         if(this.row_selected > 0){

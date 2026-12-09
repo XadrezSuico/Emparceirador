@@ -180,3 +180,34 @@ test('importação: arquivo corrompido, arquivo errado e falha no meio dão erro
   assert.equal(r.ok, 1, r.message);
   assert.equal(await count(), before + 1);
 });
+
+test('importação mantém os números iniciais e as rodadas habilitadas do arquivo', async () => {
+  exporter.setEvents({ handle: (channel, fn) => { if (channel === 'controller.import-export.import_event') exporter._import = fn; }, addListener() {} });
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { rounds_number: 3, ordering_sequence: ['FIDE_RATING'], name: 'Torneio Números' });
+  const cat = await defaultCategory(c, t);
+  // Inscritos do mais fraco para o mais forte: a 1ª rodada inverte a numeração.
+  for (const [name, fide_rating] of [['Ana', 1000], ['Bia', 1200], ['Caio', 1400], ['Davi', 1600]]) {
+    await c.players.create(null, t, { name, category_uuid: cat, fide_rating });
+  }
+  const g = await c.rounds.generateRound(null, t);
+  assert.equal(g.ok, 1, g.message);
+  await finishRound(g.data.uuid);
+  const ana = (await c.players.listFromTournament(null, t)).players.find((p) => p.name === 'Ana');
+  assert.equal((await c.players.withdraw(null, ana.uuid)).ok, 1);
+  const numbers = async () => Object.fromEntries((await c.players.listFromTournament(null, t)).players.map((p) => [p.name, p.start_number]));
+  const before = await numbers();
+  assert.deepEqual(before, { Davi: 1, Caio: 2, Bia: 3, Ana: 4 });
+
+  const file = path.join(tmpDir(), 'numeros.xadrezsuico-json');
+  fs.writeFileSync(file, JSON.stringify(await exporter.buildEventFile(event.uuid)));
+  const r = await exporter._import(null, file, { is_replace_confirmed: true });
+  assert.equal(r.ok, 1, r.message);
+  assert.deepEqual(await numbers(), before);
+  const ana_after = (await c.players.listFromTournament(null, t)).players.find((p) => p.name === 'Ana');
+  assert.equal(ana_after.rounds_out[2].status, false, 'retirada mantida');
+  const g2 = await c.rounds.generateRound(null, t);
+  assert.equal(g2.ok, 1, g2.message);
+  const absent = (await c.pairings.listFromRound(null, g2.data.uuid)).pairings.find((p) => p.player_a_uuid === ana.uuid);
+  assert.equal(absent.bye_type, 'ABSENT');
+});

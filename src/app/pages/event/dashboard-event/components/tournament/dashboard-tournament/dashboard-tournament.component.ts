@@ -2,7 +2,7 @@ import { CategoriesTournamentComponent } from './../categories-tournament/catego
 import { PlayersTournamentComponent } from './../players-tournament/players-tournament.component';
 import { PairingsTournamentComponent } from './../pairings-tournament/pairings-tournament.component';
 import { Ordering } from './../../../../../../_interfaces/_enums/_ordering';
-import { Component, EventEmitter, Input, OnInit, Output, ViewChild } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { faArrowAltCircleDown, faArrowAltCircleUp, faEdit, faListAlt, faTimesCircle } from '@fortawesome/free-regular-svg-icons';
 import { faChessBoard, faMedal, faUsers, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
 import { ElectronService } from '../../../../../../core/services';
@@ -14,9 +14,11 @@ import { Tiebreak } from '../../../../../../_interfaces/_enums/_tiebreak';
 import Swal from 'sweetalert2';
 
 @Component({
-  selector: 'app-dashboard-tournament',
-  templateUrl: './dashboard-tournament.component.html',
-  styleUrls: ['./dashboard-tournament.component.scss']
+    selector: 'app-dashboard-tournament',
+    templateUrl: './dashboard-tournament.component.html',
+    styleUrls: ['./dashboard-tournament.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class DashboardTournamentComponent implements OnInit {
   players_icon = faUsers;
@@ -98,7 +100,10 @@ export class DashboardTournamentComponent implements OnInit {
     uuid:'',
     name:'',
     rounds_number:0,
-    tournament_type: TournamentType.SWISS
+    tournament_type: TournamentType.SWISS,
+    forfeit_win_points: 1,
+    bye_points: 1,
+    fide_color_exception: false
   };
 
   last_round_number:number = 0;
@@ -129,14 +134,10 @@ export class DashboardTournamentComponent implements OnInit {
 
   async get(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.tournaments.get", this.tournament_uuid);
-    console.log("dashboard-tournament get");
     if(retorno.ok){
       this.tournament = retorno.tournament;
       this.tournament_edit = JSON.parse(JSON.stringify(retorno.tournament));
 
-      console.log("dashboard-tournament get");
-      console.log(this.tournament);
-      console.log(this.tournament_edit);
 
       this.registerNotSelectedOrdering();
 
@@ -147,9 +148,7 @@ export class DashboardTournamentComponent implements OnInit {
   }
 
   async getLastRound(){
-    console.log("dashboard-tournament getLastRound");
     let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.getLastRound", this.tournament_uuid);
-    console.log(retorno);
     if(retorno.ok){
       this.last_round_number = retorno.round.number;
       this.selected_round_number = retorno.round.number;
@@ -161,7 +160,6 @@ export class DashboardTournamentComponent implements OnInit {
 
 
   async save(){
-    console.log("dashboard-tournament save");
     let retorno;
     if(this.tournament_uuid){
       if(this.last_round_number > this.tournament_edit.rounds_number && this.tournament_edit.tournament_type === TournamentType.SWISS){
@@ -200,7 +198,6 @@ export class DashboardTournamentComponent implements OnInit {
       }
 
     }else{
-      console.log(this.tournament_edit);
       retorno = await this.electronService.ipcRenderer.invoke("controller.tournaments.create", this.event_uuid, this.tournament_edit);
 
       if(retorno.ok){
@@ -219,7 +216,10 @@ export class DashboardTournamentComponent implements OnInit {
           uuid:'',
           name:'',
           tournament_type: TournamentType.SWISS,
-          rounds_number:0
+          rounds_number:0,
+          forfeit_win_points: 1,
+          bye_points: 1,
+          fide_color_exception: false
         };
 
         Swal.fire({
@@ -242,7 +242,6 @@ export class DashboardTournamentComponent implements OnInit {
       }
     }
 
-    console.log(retorno);
   }
 
 
@@ -300,13 +299,12 @@ export class DashboardTournamentComponent implements OnInit {
   async onNewRound(event:string){
     if(event !== "0"){
       let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.get",event);
-      if(retorno.ok == 1){
+      if(retorno.ok === 1){
         this.last_round_number = retorno.round.number;
         this.selected_round_number = this.last_round_number;
 
         this.onResultChange();
       }
-      console.log(retorno);
     }else{
       this.last_round_number = 0;
       this.selected_round_number = this.last_round_number;
@@ -333,10 +331,7 @@ export class DashboardTournamentComponent implements OnInit {
   async updateStandings(){
     let first_round_request = await this.electronService.ipcRenderer.invoke("controller.rounds.getByNumber",this.tournament.uuid,1);
     if(first_round_request.ok === 1){
-      let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
-      if(retorno.ok == 1){
-        console.log("Standings updated");
-      }
+      await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
     }
   }
 
@@ -418,7 +413,6 @@ export class DashboardTournamentComponent implements OnInit {
         }
       }else{
         let  retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.canGenerateNewRound", this.tournament_uuid);
-        console.log(retorno);
         if(retorno.ok){
           if(retorno.result){
             this.tournament_status = {
@@ -456,9 +450,15 @@ export class DashboardTournamentComponent implements OnInit {
     return "-";
   }
 
+  getTiebreakDescription(tiebreak_id){
+    if(this.tiebreaks_by_id[tiebreak_id])
+    return this.tiebreaks_by_id[tiebreak_id].description;
+
+    return "";
+  }
+
   async getTiebreaks(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.tiebreaks.get");
-    console.log(retorno);
     this.tiebreaks = [];
     this.tiebreaks_by_id = {};
 
@@ -481,7 +481,6 @@ export class DashboardTournamentComponent implements OnInit {
         this.tiebreaks_by_id[tiebreak.id] = tiebreak;
       }
 
-      console.log(this.tiebreaks_by_id);
 
       this.registerNotSelectedTiebreaks();
     }

@@ -56,6 +56,13 @@ const Pairings = database.define('pairings', {
     defaultValue: false,
     allowNull: true
   },
+  // Tipo da rodada sem adversário: "PAB" (bye do emparceiramento) ou "ABSENT"
+  // (jogador ausente, configurado em rounds_out). Nulo em dados antigos.
+  // Usado nos desempates (FIDE C.07 art. 16). Adicionada por app/db/migrations.js.
+  bye_type: {
+    type: Sequelize.STRING,
+    allowNull: true
+  },
 })
 
 module.exports = Pairings;

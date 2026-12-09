@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const Pairings = require('../models/pairing.model');
 const { ipcMain } = require('electron');
+const { afterCommit } = require('../db/transaction');
 
 const PlayersController = require('./player.controller');
 const RoundsController = require('./round.controller');
@@ -35,9 +36,6 @@ module.exports.setEvents = (ipcMain, generateAndOpenPdf) => {
   ipcMain.handle('controller.pairings.removeByRound', removeByRound)
   ipcMain.handle('controller.pairings.isAllPairingsWithResult', isAllPairingsWithResult)
   ipcMain.handle('controller.pairings.generateReport', generateReport)
-  ipcMain.handle('controller.pairings.getPairingsBetweenPlayers', getPairingsBetweenPlayers)
-  ipcMain.handle('controller.pairings.checkPairingExists', checkPairingExists)
-  ipcMain.handle('controller.pairings.checkPairingExistsForPlayer', checkPairingExistsForPlayer)
 }
 
 module.exports.listAll = listAll;
@@ -52,107 +50,55 @@ module.exports.removeByRound = removeByRound;
 module.exports.removeByRounds = removeByRounds;
 module.exports.isAllPairingsWithResult = isAllPairingsWithResult;
 module.exports.listPlayerPairings = listPlayerPairings;
+module.exports.listForTiebreaks = listForTiebreaks;
 module.exports.hasPlayersPlayed = hasPlayersPlayed;
-module.exports.getPairingsBetweenPlayers = getPairingsBetweenPlayers;
-module.exports.checkPairingExists = checkPairingExists;
-module.exports.checkPairingExistsForPlayer = checkPairingExistsForPlayer;
 
 
 async function need_export(pairing_uuid) {
+  // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
+  if (afterCommit("pairing:".concat(pairing_uuid), () => need_export(pairing_uuid))) return;
   let pairing_request = await get(null, pairing_uuid);
-  // console.log(pairing_request);
   if (pairing_request.ok === 1) {
     ipcMain.emit("controller.rounds.need_export", pairing_request.pairing.round_uuid);
   }
 }
 async function create(event, round_uuid, pairing, tournament = null){
-  // console.log("PairingsController.create");
-  // console.log(pairing);
   try {
     let resultadoCreate;
-      if(pairing.player_b_uuid){
-        resultadoCreate = await Pairings.create({
-          number: pairing.number,
-          player_a_uuid: pairing.player_a_uuid,
-          player_b_uuid: pairing.player_b_uuid,
+    if(pairing.player_b_uuid){
+      resultadoCreate = await Pairings.create({
+        number: pairing.number,
+        player_a_uuid: pairing.player_a_uuid,
+        player_b_uuid: pairing.player_b_uuid,
 
-          roundUuid: round_uuid,
-        })
-      }else{
-        if(tournament){
-          if (tournament.tournament_type === "SWISS") {
-            if (pairing.have_result) {
-              console.log("have_result");
-              resultadoCreate = await Pairings.create({
-                number: pairing.number,
-                player_a_uuid: pairing.player_a_uuid,
-                player_a_result: pairing.player_a_result,
-                player_b_result: 0,
-                have_result: true,
-                is_bye: true,
+        roundUuid: round_uuid,
+      })
+    }else{
+      // Rodada sem adversário. Quem chama informa os pontos (have_result +
+      // player_a_result) e o tipo (bye_type: "PAB" = bye do emparceiramento,
+      // "ABSENT" = ausência). Sem pontos informados: 1 no suíço e 0 nos
+      // demais sistemas (folga do Schüring).
+      let is_swiss = !tournament || tournament.tournament_type === "SWISS";
+      let player_a_result = (pairing.have_result) ? pairing.player_a_result : ((is_swiss) ? 1 : 0);
+      resultadoCreate = await Pairings.create({
+        number: pairing.number,
+        player_a_uuid: pairing.player_a_uuid,
+        player_a_result: player_a_result,
+        player_b_result: 0,
+        have_result: true,
+        is_bye: true,
+        bye_type: (pairing.bye_type) ? pairing.bye_type : null,
 
-                roundUuid: round_uuid,
-              })
-            }else{
-              resultadoCreate = await Pairings.create({
-                number: pairing.number,
-                player_a_uuid: pairing.player_a_uuid,
-                player_a_result: 1,
-                player_b_result: 0,
-                is_bye: true,
-                have_result: true,
-
-                roundUuid: round_uuid,
-              })
-            }
-          }else{
-            resultadoCreate = await Pairings.create({
-              number: pairing.number,
-              player_a_uuid: pairing.player_a_uuid,
-              player_a_result: 0,
-              player_b_result: 0,
-              is_bye: true,
-              have_result: true,
-
-              roundUuid: round_uuid,
-            })
-          }
-        } else {
-          if (pairing.have_result) {
-            console.log("have_result");
-            resultadoCreate = await Pairings.create({
-              number: pairing.number,
-              player_a_uuid: pairing.player_a_uuid,
-              player_a_result: pairing.player_a_result,
-              player_b_result: 0,
-              have_result: true,
-              is_bye: true,
-
-              roundUuid: round_uuid,
-            })
-          } else {
-            resultadoCreate = await Pairings.create({
-              number: pairing.number,
-              player_a_uuid: pairing.player_a_uuid,
-              player_a_result: 1,
-              player_b_result: 0,
-              is_bye: true,
-              have_result: true,
-
-              roundUuid: round_uuid,
-            })
-          }
-        }
-      }
-      // console.log(resultadoCreate);
-      return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
-    } catch (error) {
-        console.log(error);
+        roundUuid: round_uuid,
+      })
     }
+    return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
+  } catch (error) {
+    console.error(error);
+  }
+  return { ok: 0, error: 1, message: "Não foi possível gravar o emparceiramento." };
 }
 async function Import(event, round_uuid, pairing, tournament = null) {
-  // console.log("PairingsController.create");
-  // console.log(pairing);
   try {
     let resultadoCreate;
       resultadoCreate = await Pairings.create({
@@ -166,13 +112,13 @@ async function Import(event, round_uuid, pairing, tournament = null) {
         player_b_wo: pairing.player_b_wo,
         have_result: pairing.have_result,
         is_bye: pairing.is_bye,
+        bye_type: (pairing.bye_type) ? pairing.bye_type : null,
 
         roundUuid: round_uuid,
       })
-    // console.log(resultadoCreate);
     return { ok: 1, error: 0, data: { uuid: resultadoCreate.uuid } };
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
@@ -194,7 +140,7 @@ async function listAll() {
     });
     return {ok:1,error:0,pairings:await PairingDTO.convertToExportList(pairings)};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -248,7 +194,7 @@ async function listFromRound(event,round_uuid) {
       }
     // }
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
   return { ok: 0, error: 1, message:"Erro desconhecido" };
 }
@@ -263,13 +209,12 @@ async function get(e,uuid) {
     }
     return {ok:0,error:1,message:"Emparceiramento não encontrado"}
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
 async function update(e,pairing,has_result = false){
   try {
-    // console.log(pairing);
     let resultado;
     if (has_result){
       resultado = await Pairings.update({
@@ -305,9 +250,8 @@ async function update(e,pairing,has_result = false){
     need_export(pairing.uuid);
     return { ok: 1, error: 0 };
 
-    // console.log(resultado);
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 
 }
@@ -317,7 +261,7 @@ async function remove(e,uuid) {
     let pairing = await Pairings.findByPk(uuid);
 
     if(pairing){
-      Pairings.destroy({
+      await Pairings.destroy({
         where: {
           uuid: uuid
         }
@@ -328,7 +272,7 @@ async function remove(e,uuid) {
     }
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -342,12 +286,10 @@ async function removeByRound(e, round_uuid) {
     return { ok: 1, error: 0 };
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 async function removeByRounds(e, rounds_uuid = []) {
-  // console.log("removeByRounds");
-  // console.log(rounds_uuid);
   try {
     await Pairings.destroy({
       where: {
@@ -359,7 +301,7 @@ async function removeByRounds(e, rounds_uuid = []) {
     return { ok: 1, error: 0 };
 
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
@@ -400,18 +342,15 @@ async function listPlayerPairings(event,tournament_uuid,player_uuid,limit_round_
         ["number","ASC"]
       ]
     });
+    // Obs.: partidas com W.O. também entram aqui. A antiga checagem usava o campo
+    // inexistente "is_wo_a"/"is_wo_b" e, na prática, nunca filtrava nada.
     for(let pairing of pairings_a){
-      if(!pairing.is_wo_a){
-        points = points + pairing.player_a_result;
+      points = points + pairing.player_a_result;
 
-        let player_pairing = {
-          "place":"a",
-          "pairing": await PairingDTO.convertToExport(pairing)
-        };
-        // console.log("Player Pairing A(".concat(pairing.player_a.uuid).concat("): ").concat(String(pairing.player_a_result)));
-
-        player_pairings[pairing.round.number] = player_pairing;
-      }
+      player_pairings[pairing.round.number] = {
+        "place":"a",
+        "pairing": await PairingDTO.convertToExport(pairing)
+      };
     }
 
     let pairings_b = await Pairings.findAll({
@@ -440,23 +379,54 @@ async function listPlayerPairings(event,tournament_uuid,player_uuid,limit_round_
     });
 
     for(let pairing of pairings_b){
-      if(!pairing.is_wo_b){
-        points = points + pairing.player_b_result;
+      points = points + pairing.player_b_result;
 
-        let player_pairing = {
-          "place": "b",
-          "pairing": await PairingDTO.convertToExport(pairing)
-        };
-
-        player_pairings[pairing.round.number] = player_pairing;
-      }
+      player_pairings[pairing.round.number] = {
+        "place": "b",
+        "pairing": await PairingDTO.convertToExport(pairing)
+      };
     }
 
     return {ok:1,error:0,points:points,player_pairings:player_pairings};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
   return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
+}
+
+// Todos os emparceiramentos do torneio até a rodada informada, em objetos
+// simples com o número da rodada. Usado nos desempates: uma consulta só por
+// rodada, em vez de várias por jogador.
+async function listForTiebreaks(tournament_uuid, limit_round_number) {
+  try {
+    let pairings = await Pairings.findAll({
+      include: [
+        {
+          model: Rounds,
+          as: 'round',
+          required: true,
+          where: { tournamentUuid: tournament_uuid, number: { [Op.lte]: limit_round_number } }
+        }
+      ]
+    });
+    return {
+      ok: 1, error: 0, pairings: pairings.map((pairing) => ({
+        round_number: pairing.round.number,
+        player_a_uuid: pairing.player_a_uuid,
+        player_a_result: pairing.player_a_result,
+        player_a_wo: pairing.player_a_wo,
+        player_b_uuid: pairing.player_b_uuid,
+        player_b_result: pairing.player_b_result,
+        player_b_wo: pairing.player_b_wo,
+        have_result: pairing.have_result,
+        is_bye: pairing.is_bye,
+        bye_type: pairing.bye_type,
+      }))
+    };
+  } catch (error) {
+    console.error(error);
+  }
+  return { ok: 0, error: 1, message: "Não foi possível carregar os emparceiramentos do torneio." };
 }
 
 async function isAllPairingsWithResult(e,round_uuid){
@@ -476,9 +446,6 @@ async function isAllPairingsWithResult(e,round_uuid){
 
 
 async function hasPlayersPlayed(e, player_a_uuid,player_b_uuid) {
-  // console.log("hasPlayersPlayed");
-  // console.log("aUuid: ".concat(player_a_uuid));
-  // console.log("bUuid: ".concat(player_b_uuid));
   try {
     let pairing = await Pairings.findOne({
       where:{
@@ -501,7 +468,7 @@ async function hasPlayersPlayed(e, player_a_uuid,player_b_uuid) {
 
     return { ok: 1, error: 0, result: false };
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
@@ -517,105 +484,7 @@ async function generateReport(e, tournament_uuid, round_number) {
       }
     }
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
   return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
 }
-
-// Função para verificar se o jogador já foi emparelhado na rodada
-async function checkPairingExists(player_a_uuid, player_b_uuid, round_number, tournament_uuid) {
-  try {
-    const pairing = await Pairings.findOne({
-      where: {
-        number: round_number,
-        tournament_uuid: tournament_uuid,
-        [Op.or]: [
-          {
-            player_a_uuid: player_a_uuid,
-            player_b_uuid: player_b_uuid
-          },
-          {
-            player_a_uuid: player_b_uuid,
-            player_b_uuid: player_a_uuid
-          }
-        ]
-      }
-    });
-
-    return !!pairing; // Retorna true se o emparelhamento existir, caso contrário false
-  } catch (error) {
-    console.error('Erro ao verificar emparelhamento existente:', error);
-    throw new Error('Erro ao verificar emparelhamento');
-  }
-}
-// Função para verificar se o jogador já foi emparelhado na rodada
-async function checkPairingExistsForPlayer(player_uuid, round_uuid) {
-  try {
-    const pairing = await Pairings.findOne({
-      where: {
-        roundUuid: round_uuid,
-        [Op.or]: [
-          {
-            player_a_uuid: player_uuid
-          },
-          {
-            player_b_uuid: player_uuid
-          }
-        ]
-      }
-    });
-
-    return !!pairing; // Retorna true se o emparelhamento existir, caso contrário false
-  } catch (error) {
-    console.error('Erro ao verificar emparelhamento existente:', error);
-    throw new Error('Erro ao verificar emparelhamento');
-  }
-}
-
-/**
- * Obtém os emparelhamentos entre dois jogadores para um torneio específico.
- *
- * @param {UUID} playerAUuid UUID do jogador A.
- * @param {UUID} playerBUuid UUID do jogador B.
- * @param {UUID} tournamentUuid UUID do torneio específico.
- * @returns {Object|null} Retorna os detalhes do emparelhamento, ou null se não houver emparelhamento.
- */
-async function getPairingsBetweenPlayers(playerAUuid, playerBUuid, tournamentUuid) {
-  try {
-    // Buscar rodadas para o torneio específico
-    const rounds = await Rounds.findAll({
-      where: {
-        tournamentUuid: tournamentUuid
-      }
-    });
-
-    if (rounds.length === 0) {
-      return null; // Nenhuma rodada encontrada para o torneio
-    }
-
-    // Buscar emparelhamento onde playerA e playerB já jogaram entre si nas rodadas do torneio
-    const pairings = await Pairings.findAll({
-      where: {
-        roundUuid: {
-          [Op.in]: rounds.map(round => round.uuid) // Filtrar pelos UUIDs das rodadas
-        },
-        [Op.or]: [
-          {
-            player_a_uuid: playerAUuid,
-            player_b_uuid: playerBUuid
-          },
-          {
-            player_a_uuid: playerBUuid,
-            player_b_uuid: playerAUuid
-          }
-        ]
-      }
-    });
-
-    return pairings.length > 0 ? pairings : null; // Retorna os emparelhamentos encontrados ou null
-  } catch (error) {
-    console.error('Erro ao buscar emparelhamentos entre os jogadores:', error);
-    throw error;
-  }
-}
-

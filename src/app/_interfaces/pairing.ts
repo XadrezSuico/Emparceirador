@@ -20,4 +20,6 @@ export interface Pairing{
   have_result:boolean;
 
   is_bye:boolean;
+  // Sem adversário: "PAB" = bye do emparceiramento, "ABSENT" = jogador ausente.
+  bye_type?:string|null;
 }

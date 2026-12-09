@@ -1,3 +1,4 @@
+import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { PrintLayoutComponent } from './print-layout.component';
@@ -8,7 +9,8 @@ describe('PrintLayoutComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [ PrintLayoutComponent ]
+      declarations: [ PrintLayoutComponent ],
+      schemas: [NO_ERRORS_SCHEMA]
     })
     .compileComponents();
 

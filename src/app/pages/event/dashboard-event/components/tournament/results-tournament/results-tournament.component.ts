@@ -1,14 +1,16 @@
 import { Category } from './../../../../../../_interfaces/category';
 import { Tournament } from './../../../../../../_interfaces/tournament';
-import { Component, Input, OnInit, OnChanges, SimpleChanges, EventEmitter, Output } from '@angular/core';
+import { Component, Input, OnInit, OnChanges, SimpleChanges, EventEmitter, Output, ChangeDetectionStrategy } from '@angular/core';
 import { ElectronService } from '../../../../../../../app/core/services';
 
 import Swal from 'sweetalert2';
 
 @Component({
-  selector: 'app-results-tournament',
-  templateUrl: './results-tournament.component.html',
-  styleUrls: ['./results-tournament.component.scss']
+    selector: 'app-results-tournament',
+    templateUrl: './results-tournament.component.html',
+    styleUrls: ['./results-tournament.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class ResultsTournamentComponent implements OnInit, OnChanges {
 
@@ -55,7 +57,6 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
     if(tournament_request.ok === 1){
       this.internal_tournament = tournament_request.tournament;
 
-      console.log(this.internal_tournament);
 
 
       this.categories = [];
@@ -108,7 +109,6 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
         }
       }else{
         if(this.selected_round_number > 0){
-          let category = this.categories[this.category_index_selected];
           let retorno = await this.electronService.ipcRenderer.invoke("controller.standings.listFromCategoryAndRoundNumber", this.internal_tournament.uuid, category.uuid, this.selected_round_number);
           if(retorno.ok){
             this.standings = retorno.standings;
@@ -123,7 +123,6 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
   async getTiebreaks(){
     if(this.internal_tournament){
       let retorno = await this.electronService.ipcRenderer.invoke("controller.tiebreaks.getFromList", this.internal_tournament.tiebreaks);
-      console.log(retorno);
       if(retorno.ok){
         this.tiebreaks = retorno.tiebreaks;
       }
@@ -143,11 +142,7 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
   async printReport() {
     this.is_requesting_emmiter.emit(true);
 
-    let report_request = await this.electronService.ipcRenderer.invoke("controller.standings.generateReport", this.internal_tournament.uuid, this.selected_round_number, this.categories[this.category_index_selected].uuid);
-    console.log(report_request);
-    if(report_request.ok === 1){
-
-    }
+    await this.electronService.ipcRenderer.invoke("controller.standings.generateReport", this.internal_tournament.uuid, this.selected_round_number, this.categories[this.category_index_selected].uuid);
 
 
     this.is_requesting_emmiter.emit(false);

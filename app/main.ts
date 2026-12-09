@@ -1,16 +1,77 @@
 import {app, BrowserWindow, ipcMain, screen} from 'electron';
-const PDFWindow = require('electron-pdf-window')
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
+import { pathToFileURL } from 'url';
 
 let win: BrowserWindow = null;
+
+// Uma instância só por pasta de dados: duas janelas no mesmo banco não veem o que
+// a outra fez (resultados lançados numa e não vistos na outra). Abrir o programa
+// de novo só traz para a frente a janela que já está aberta.
+const single_instance = app.requestSingleInstanceLock();
+if (!single_instance) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+  });
+}
 const args = process.argv.slice(1),
-  serve = args.some(val => val === '--serve --inspect=5858');
+  // "npm start" abre o Electron com "--serve": a interface vem do servidor de
+  // desenvolvimento do Angular (localhost:4200). Antes só era reconhecido o
+  // texto exato "--serve --inspect=5858", que nenhum script passa; o app tentava
+  // abrir dist/index.html (inexistente em desenvolvimento) e a tela ficava branca.
+  serve = args.some(val => val === '--serve' || val.startsWith('--serve '));
+
+// Endereço da interface Angular: servidor de desenvolvimento ou arquivos compilados.
+function appUrl(query = ''): string {
+  if (serve) {
+    return 'http://localhost:4200/'.concat(query);
+  }
+  // Path when running electron executable
+  let pathIndex = './index.html';
+  if (fs.existsSync(path.join(__dirname, '../dist/index.html'))) {
+    // Path when running electron in local folder
+    pathIndex = '../dist/index.html';
+  }
+  // pathToFileURL: "new URL(path.join('file:', ...))" gerava "file:\C:\..." no Windows,
+  // aceito pelo Node 16 do Electron 21 e recusado pelas versões novas.
+  return pathToFileURL(path.join(__dirname, pathIndex)).href.concat(query);
+}
+
+// Ícone da janela: em desenvolvimento fica em dist/ (fora de app/); no programa
+// empacotado, a pasta dist vai para a raiz do app.asar.
+function appIconPath(): string {
+  const dev = path.join(__dirname, '../dist/assets/xs-e.png');
+  return fs.existsSync(dev) ? dev : path.join(__dirname, 'assets/xs-e.png');
+}
+
+// Janelas da interface: isoladas do Node e do Electron. A interface só fala com o
+// processo principal pelo preload (app/preload.ts), nos canais do programa.
+function interfaceWebPreferences() {
+  return {
+    preload: path.join(__dirname, 'preload.js'),
+    nodeIntegration: false,
+    contextIsolation: true,
+    sandbox: true,
+  };
+}
+
+// A interface não abre janelas novas nem sai das páginas do próprio programa.
+function lockNavigation(window: BrowserWindow): void {
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('file:') && !url.startsWith('http://localhost:4200')) event.preventDefault();
+  });
+}
 
 let size;
 let browser_window_opts;
-let browser_window_pdf_opts;
 let pdf_window;
 
 
@@ -18,54 +79,27 @@ let pdf_window;
 function createWindow(): BrowserWindow {
   size = screen.getPrimaryDisplay().workAreaSize;
 
-  browser_window_pdf_opts = {
-    show: true,
-    x: 0,
-    y: 0,
-    width: size.width,
-    height: size.height,
-    webPreferences: {
-      nodeIntegration: true,
-      allowRunningInsecureContent: (serve),
-      contextIsolation: false,  // false if you want to run e2e test with Spectron
-    },
-  }
   browser_window_opts = {
     x: 0,
     y: 0,
     width: size.width,
     height: size.height,
-    webPreferences: {
-      nodeIntegration: true,
-      allowRunningInsecureContent: (serve),
-      contextIsolation: false,  // false if you want to run e2e test with Spectron
-    },
-    icon: __dirname + '/dist/assets/xs-e.png',
+    webPreferences: interfaceWebPreferences(),
+    icon: appIconPath(),
   }
 
   // Create the browser window.
   win = new BrowserWindow(browser_window_opts);
+  lockNavigation(win);
 
   if (serve) {
-    console.log("serve: yes")
     const debug = require('electron-debug');
     debug();
 
     require('electron-reloader')(module);
-    win.loadURL('http://localhost:4200');
+    win.loadURL(appUrl());
   } else {
-    console.log("serve: no")
-    // Path when running electron executable
-    let pathIndex = './index.html';
-
-    if (fs.existsSync(path.join(__dirname, '../dist/index.html'))) {
-       // Path when running electron in local folder
-      pathIndex = '../dist/index.html';
-    }
-
-    const url = new URL(path.join('file:', __dirname, pathIndex));
-    console.log(url.href);
-    win.loadURL(url.href);
+    win.loadURL(appUrl());
   }
 
   // Emitted when the window is closed.
@@ -86,108 +120,64 @@ function createWindow(): BrowserWindow {
 function createPdfWindow(): BrowserWindow {
   let window_to_PDF = new BrowserWindow({
     show: false,
-    webPreferences: {
-      nodeIntegration: true,
-      allowRunningInsecureContent: (serve),
-      contextIsolation: false,  // false if you want to run e2e test with Spectron
-    },
+    webPreferences: interfaceWebPreferences(),
   });//to just open the browser in background
+  lockNavigation(window_to_PDF);
 
-
-  var options = {
-    landscape: true,
-    marginsType: 0,
-    printBackground: false,
-    printSelectionOnly: false,
-    pageSize: "A4",
-
-    marginTop: "15px",
-    marginBottom: "15px",
-    marginLeft: "15px",
-    marginRight: "15px",
-  };
-
-  // Use default printing options
   if (!fs.existsSync(path.join(app.getPath('userData'), '__temp_reports'))) {
     fs.mkdirSync(path.join(app.getPath('userData'), '__temp_reports'));
   }
 
-  // window_to_PDF.webContents.on('did-finish-load', () => {
-  //   setTimeout(() => {
-  //     const pdfPath = path.join(app.getPath('userData'), '__temp_reports', 'report.pdf')
-  //     console.log(window_to_PDF.webContents.toString())
-  //     window_to_PDF.webContents.printToPDF(options).then(data => {
-  //       fs.writeFile(pdfPath, data, (error) => {
-  //         if (error) throw error
-  //         console.log(`Wrote PDF successfully to ${pdfPath}`)
-  //       })
-  //     }).catch(error => {
-  //       console.log(`Failed to write PDF to ${pdfPath}: `, error)
-  //     })
-  //   }, 500);
-  // })
-
   return window_to_PDF;
 }
 
-function createShowPdfWindow() {
-  const win = new PDFWindow(browser_window_opts)
-
-  return win;
+// Janela do relatório: usa o visualizador de PDF do próprio Electron (Chromium).
+// Antes era a biblioteca electron-pdf-window, abandonada, que trazia um PDF.js
+// antigo (CVE-2024-4367) e dependia do evento "new-window", removido no Electron 22.
+// A janela só mostra o PDF: sem acesso ao Node.
+function createShowPdfWindow(): BrowserWindow {
+  return new BrowserWindow({
+    x: 0,
+    y: 0,
+    width: size.width,
+    height: size.height,
+    icon: browser_window_opts.icon,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
 }
 
 async function generateAndOpenPdf(angular_path){
-  // Path when running electron executable
-  let pathIndex = './index.html';
+  const pdf_url_angular = appUrl("?elec_route=".concat(angular_path));
 
-  if (fs.existsSync(path.join(__dirname, '../dist/index.html'))) {
-      // Path when running electron in local folder
-    pathIndex = '../dist/index.html';
-  }
+  await pdf_window.loadURL(pdf_url_angular); //give the file link you want to display
 
-  const url = new URL(path.join('file:', __dirname, pathIndex));
-
-  console.log(url);
-  console.log(url.href.concat("?elec_route=").concat(angular_path));
-
-  await pdf_window.loadURL(url.href.concat("?elec_route=").concat(angular_path)); //give the file link you want to display
-
-  var options = {
+  const options = {
     landscape: true,
-    marginsType: 0,
     printBackground: false,
-    printSelectionOnly: false,
-    pageSize: "A4",
-
-    marginTop: "15px",
-    marginBottom: "15px",
-    marginLeft: "15px",
-    marginRight: "15px",
+    pageSize: "A4" as const,
   };
 
-  setTimeout(() => {
-      const pdfPath = path.join(app.getPath('userData'), '__temp_reports', 'report.pdf')
-      console.log(pdf_window.webContents.toString())
-      pdf_window.webContents.printToPDF(options).then(data => {
-        fs.writeFile(pdfPath, data, (error) => {
-          if (error) throw error
-          console.log(`Wrote PDF successfully to ${pdfPath}`)
-        })
-      }).catch(error => {
-        console.log(`Failed to write PDF to ${pdfPath}: `, error)
-      })
-  }, 500);
+  // Espera a página do relatório buscar os dados, gera o PDF e só então o abre.
+  // Antes a janela abria num tempo fixo (1,5 s), às vezes antes de o arquivo
+  // terminar de ser gravado, e o caminho do Windows ("C:...") virava um
+  // endereço inválido.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const pdfPath = path.join(app.getPath('userData'), '__temp_reports', 'report.pdf');
+  try {
+    const data = await pdf_window.webContents.printToPDF(options);
+    await fs.promises.writeFile(pdfPath, data);
+  } catch (error) {
+    console.error(`Failed to write PDF to ${pdfPath}: `, error);
+    return;
+  }
 
-  setTimeout(() => {
-
-    let window_show_pdf = createShowPdfWindow();
-
-    const pdf_url = new URL(path.join(app.getPath('userData'), '__temp_reports', 'report.pdf'));
-    window_show_pdf.loadURL(pdf_url.href)
-
-    window_show_pdf.setTitle("Relatório");
-
-  }, 1500);
+  let window_show_pdf = createShowPdfWindow();
+  window_show_pdf.loadURL(pathToFileURL(pdfPath).href);
+  window_show_pdf.setTitle("Relatório");
 }
 
 const event_controller = require("./controllers/event.controller")
@@ -201,27 +191,45 @@ const tiebreak_controller = require("./controllers/tiebreak.controller")
 
 const import_export_controller = require("./controllers/import-export.controller")
 
+// Todos os handlers passam por aqui: o front sempre recebe { ok, error, message }.
+const { wrapIpcMain } = require("./helpers/ipc.helper")
+const database = require("./db/db")
+const { runMigrations } = require("./db/migrations")
+const safeIpcMain = wrapIpcMain(ipcMain, ["controller.import-export."])
+
 try {
   // This method will be called when Electron has finished
   // initialization and is ready to create browser windows.
   // Some APIs can only be used after this event occurs.
   // Added 400 ms to fix the black background issue while using transparent window. More detais at https://github.com/electron/electron/issues/15947
   app.on('ready', async () => {
+    // Segunda instância: está fechando, não abre o banco nem janelas.
+    if (!single_instance) return;
     pdf_window = await createPdfWindow();
 
 
     setTimeout(async () =>{
-      ipcMain.on('set-title', setTitle)
-      event_controller.setEvents(ipcMain)
-      tournament_controller.setEvents(ipcMain)
-      category_controller.setEvents(ipcMain)
-      player_controller.setEvents(ipcMain, generateAndOpenPdf)
-      round_controller.setEvents(ipcMain)
-      pairing_controller.setEvents(ipcMain, generateAndOpenPdf)
-      standing_controller.setEvents(ipcMain, generateAndOpenPdf)
-      tiebreak_controller.setEvents(ipcMain)
+      // Cria/atualiza as tabelas antes de qualquer consulta (colunas novas em
+      // bancos antigos). Ver app/db/migrations.js.
+      try {
+        const applied = await runMigrations(database)
+        if (applied.length > 0) console.log("Migrações aplicadas: ".concat(applied.join(", ")))
+      } catch (error) {
+        console.error("Erro ao migrar o banco de dados:")
+        console.error(error)
+      }
 
-      import_export_controller.setEvents(ipcMain)
+      ipcMain.on('set-title', setTitle)
+      event_controller.setEvents(safeIpcMain)
+      tournament_controller.setEvents(safeIpcMain)
+      category_controller.setEvents(safeIpcMain)
+      player_controller.setEvents(safeIpcMain, generateAndOpenPdf)
+      round_controller.setEvents(safeIpcMain)
+      pairing_controller.setEvents(safeIpcMain, generateAndOpenPdf)
+      standing_controller.setEvents(safeIpcMain, generateAndOpenPdf)
+      tiebreak_controller.setEvents(safeIpcMain)
+
+      import_export_controller.setEvents(safeIpcMain)
 
 
 
@@ -243,7 +251,7 @@ try {
   app.on('activate', () => {
     // On OS X it's common to re-create a window in the app when the
     // dock icon is clicked and there are no other windows open.
-    if (win === null) {
+    if (single_instance && win === null) {
       createWindow();
     }
   });

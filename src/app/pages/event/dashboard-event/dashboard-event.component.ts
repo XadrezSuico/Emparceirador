@@ -1,14 +1,16 @@
 import { Tournament } from './../../../_interfaces/tournament';
-import { AfterViewInit, Component, OnInit } from '@angular/core';
+import { AfterViewInit, Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ElectronService } from '../../../core/services';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { faSyncAlt } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
-  selector: 'app-dashboard-event',
-  templateUrl: './dashboard-event.component.html',
-  styleUrls: ['./dashboard-event.component.scss']
+    selector: 'app-dashboard-event',
+    templateUrl: './dashboard-event.component.html',
+    styleUrls: ['./dashboard-event.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class DashboardEventComponent implements OnInit, AfterViewInit {
 
@@ -40,12 +42,11 @@ export class DashboardEventComponent implements OnInit, AfterViewInit {
 
   async getEvent(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.events.get",this.event_uuid);
-    if(retorno.ok == 1){
+    if(retorno.ok === 1){
       this.event = retorno.event;
 
       this.electronService.ipcRenderer.send("set-title", "Administrar Evento: ".concat(retorno.event.name));
     }
-    console.log(retorno);
   }
 
   getTimeControl(){

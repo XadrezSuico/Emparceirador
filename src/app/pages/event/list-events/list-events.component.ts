@@ -1,14 +1,16 @@
 import { Router } from '@angular/router';
 import { XadrezSuicoFile } from './../../../_interfaces/_file/xs-file';
-import { Component, NgZone, OnInit } from '@angular/core';
+import { Component, NgZone, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ElectronService } from '../../../core/services';
 
 import Swal from "sweetalert2";
 
 @Component({
-  selector: 'app-list-events',
-  templateUrl: './list-events.component.html',
-  styleUrls: ['./list-events.component.scss']
+    selector: 'app-list-events',
+    templateUrl: './list-events.component.html',
+    styleUrls: ['./list-events.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class ListEventsComponent implements OnInit {
 
@@ -20,7 +22,6 @@ export class ListEventsComponent implements OnInit {
   ) {
 
     // this.electronService.ipcRenderer.on("controllers.events.imported",(_event,value) => {
-    //   console.log(value);
 
     //   this.zone.run(() => {
     //     this.getEvents();
@@ -83,10 +84,9 @@ export class ListEventsComponent implements OnInit {
 
   async getEvents(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.events.listAll");
-    if(retorno.ok == 1){
+    if(retorno.ok === 1){
       this.events = retorno.events;
     }
-    console.log(retorno);
   }
 
   async openDeleteDialog(event){
@@ -116,7 +116,7 @@ export class ListEventsComponent implements OnInit {
 
   async delete(uuid){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.events.delete",uuid);
-    if(retorno.ok == 1){
+    if(retorno.ok === 1){
         Swal.fire({
           title: 'Sucesso!',
           text: 'Evento removido com sucesso!',
@@ -136,7 +136,6 @@ export class ListEventsComponent implements OnInit {
         confirmButtonText: 'Fechar'
       });
     }
-    console.log(retorno);
   }
 
 }

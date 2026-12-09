@@ -2,12 +2,15 @@ const database = require('../db/db');
 const fs = require('fs');
 const path = require('path');
 const { ipcMain } = require('electron');
+const { afterCommit, withTransaction } = require('../db/transaction');
 const { uuid } = require('uuidv4');
 
 const Players = require('../models/player.model');
 const Tournaments = require('../models/tournament.model');
 const Categories = require('../models/category.model');
 const Standings = require('../models/standing.model');
+const Pairings = require('../models/pairing.model');
+const { Op } = require('sequelize');
 
 const CategoriesController = require('../controllers/category.controller');
 const TournamentsController = require('../controllers/tournament.controller');
@@ -35,6 +38,7 @@ module.exports.setEvents = (ipcMain, generateAndOpenPdf) => {
   ipcMain.handle('controller.players.get', get)
   ipcMain.handle('controller.players.update', update)
   ipcMain.handle('controller.players.remove', remove)
+  ipcMain.handle('controller.players.withdraw', withdraw)
   ipcMain.handle('controller.players.reorderPlayers', reorderPlayers)
   ipcMain.handle('controller.players.generateReport', generateReport)
 }
@@ -48,22 +52,95 @@ module.exports.import = Import;
 module.exports.get = get;
 module.exports.update = update;
 module.exports.remove = remove;
+module.exports.withdraw = withdraw;
 module.exports.reorderPlayers = reorderPlayers;
 module.exports.generateTemporaryTournamentInfos = generateTemporaryTournamentInfos;
 
+// '' (nenhuma categoria escolhida) não é um UUID válido e viola a chave estrangeira
+// categoryUuid -> categories.uuid. Usado na importação, que aceita arquivos antigos
+// com jogadores sem categoria.
+function normalizeCategoryUuid(category_uuid) {
+  return (category_uuid) ? category_uuid : null;
+}
+
+// A categoria é obrigatória no cadastro e na edição e precisa ser do mesmo torneio.
+// Devolve a mensagem de erro, ou null se estiver tudo certo.
+async function validateCategory(tournament_uuid, category_uuid) {
+  if (!category_uuid) {
+    return "Selecione a categoria do jogador.";
+  }
+  let category = await Categories.findOne({ where: { uuid: category_uuid, tournamentUuid: tournament_uuid } });
+  if (!category) {
+    return "A categoria selecionada não existe neste torneio.";
+  }
+  return null;
+}
+
+function errorMessage(prefix, error) {
+  if (error && error.name === 'SequelizeForeignKeyConstraintError') {
+    return prefix.concat(" A categoria ou o torneio informado não existe.");
+  }
+  return prefix.concat((error && error.message) ? " ".concat(error.message) : "");
+}
+
+// Nome usado para comparar duplicidade: ignora espaços extras e maiúsculas/minúsculas
+// ("João  Silva " == "joão silva"). Acentos continuam sendo diferenciados.
+function normalizePlayerName(name) {
+  return String(name || "").trim().replace(/\s+/g, " ").toLocaleLowerCase('pt-BR');
+}
+
+function cleanPlayerName(name) {
+  return String(name || "").trim().replace(/\s+/g, " ");
+}
+
+async function findPlayerWithSameName(tournament_uuid, name, ignore_uuid = null) {
+  let normalized = normalizePlayerName(name);
+  let players = await Players.findAll({
+    attributes: ['uuid', 'name', 'start_number'],
+    where: {
+      tournamentUuid: tournament_uuid
+    }
+  });
+  for (let player of players) {
+    if (player.uuid !== ignore_uuid && normalizePlayerName(player.name) === normalized) {
+      return player;
+    }
+  }
+  return null;
+}
+
+function duplicatedNameMessage(player) {
+  return "Já existe um jogador com o nome \"".concat(player.name).concat("\" neste torneio (No. ").concat(String(player.start_number)).concat(").");
+}
+
 async function need_export(player_uuid) {
+  // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
+  if (afterCommit("player:".concat(player_uuid), () => need_export(player_uuid))) return;
   let player_request = await get(null, player_uuid);
   if (player_request.ok === 1) {
     ipcMain.emit("controller.tournaments.need_export", player_request.player.tournament_uuid);
   }
 }
 async function create(event, tournament_uuid, player){
+  if (!player || !player.name || !String(player.name).trim()) {
+    return { ok: 0, error: 1, message: "Informe o nome do jogador." };
+  }
   try {
+      let same_name_player = await findPlayerWithSameName(tournament_uuid, player.name);
+      if (same_name_player) {
+        return { ok: 0, error: 1, message: duplicatedNameMessage(same_name_player) };
+      }
+
+      let category_error = await validateCategory(tournament_uuid, player.category_uuid);
+      if (category_error) {
+        return { ok: 0, error: 1, message: category_error };
+      }
+
       let rounds_out = [];
       let tournament_request = await TournamentsController.get(null,tournament_uuid);
       if(tournament_request.ok === 1){
         if(tournament_request.tournament.tournament_type === "SWISS"){
-          for(let i = 1; i<tournament_request.tournament.rounds_number;i++){
+          for(let i = 1; i<=tournament_request.tournament.rounds_number;i++){
             rounds_out[i] = {
               status:true,
               points:0,
@@ -83,13 +160,12 @@ async function create(event, tournament_uuid, player){
                   not_registered: true
                 }
               }
-              console.log(i);
             }
           }
         }
       }
       let resultadoCreate = await Players.create({
-        name: player.name,
+        name: cleanPlayerName(player.name),
         city: player.city,
         club: player.club,
 
@@ -111,15 +187,15 @@ async function create(event, tournament_uuid, player){
 
         rounds_out: rounds_out,
 
-        categoryUuid: player.category_uuid,
+        categoryUuid: normalizeCategoryUuid(player.category_uuid),
         tournamentUuid: tournament_uuid,
       })
-      // console.log(resultadoCreate);
       need_export(resultadoCreate.uuid);
 
       return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
     } catch (error) {
-        console.log(error);
+        console.error(error);
+        return { ok: 0, error: 1, message: errorMessage("Não foi possível salvar o jogador.", error) };
     }
 }
 
@@ -129,7 +205,7 @@ async function Import(event, tournament_uuid, player, is_import = false) {
     let tournament_request = await TournamentsController.get(null, tournament_uuid);
     if (tournament_request.ok === 1) {
       if (tournament_request.tournament.tournament_type === "SWISS") {
-        for (let i = 1; i < tournament_request.tournament.rounds_number; i++) {
+        for (let i = 1; i <= tournament_request.tournament.rounds_number; i++) {
           rounds_out[i] = {
             status: true,
             points: 0,
@@ -149,7 +225,6 @@ async function Import(event, tournament_uuid, player, is_import = false) {
                 not_registered: true
               }
             }
-            console.log(i);
           }
         }
       }
@@ -178,14 +253,14 @@ async function Import(event, tournament_uuid, player, is_import = false) {
 
       rounds_out: rounds_out,
 
-      categoryUuid: player.category_uuid,
+      categoryUuid: normalizeCategoryUuid(player.category_uuid),
       tournamentUuid: tournament_uuid,
     })
-    // console.log(resultadoCreate);
 
     return { ok: 1, error: 0, data: { uuid: resultadoCreate.uuid } };
   } catch (error) {
-    console.log(error);
+    console.error(error);
+    return { ok: 0, error: 1, message: errorMessage("Não foi possível importar o jogador.", error) };
   }
 }
 
@@ -199,7 +274,7 @@ async function listAll() {
     }
     return {ok:1,error:0,players:players_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -259,7 +334,7 @@ async function listFromTournament(event,tournament_uuid, orderings = []) {
 
     return { ok: 1, error: 0, players: await PlayerDTO.convertToExportList(players)};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -325,7 +400,6 @@ async function listFromTournamentByPoints(event,tournament_uuid, orderings = [])
     let groups_return = [];
     let i = [];
     for(let player of players){
-      // console.log(player)
       let standing = player.standings[0];
 
       let round_config;
@@ -349,7 +423,6 @@ async function listFromTournamentByPoints(event,tournament_uuid, orderings = [])
       }
 
       if(round_config.status){
-        // console.log(standing.points);
 
         if (!i[standing.points]) {
           i[standing.points] = 0;
@@ -374,7 +447,7 @@ async function listFromTournamentByPoints(event,tournament_uuid, orderings = [])
     }
     return {ok:1,error:0,group_points:groups_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
   return {ok:0,error:1,message:"Erro desconhecido"};
 }
@@ -389,16 +462,36 @@ async function get(e,uuid) {
     }
     return { ok: 0, error: 1, message: "Jogador não encontrado" }
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
 async function update(e,player){
+  if (!player || !player.name || !String(player.name).trim()) {
+    return { ok: 0, error: 1, message: "Informe o nome do jogador." };
+  }
   try {
+      let current_player = await Players.findByPk(player.uuid);
+      if (!current_player) {
+        return { ok: 0, error: 1, message: "Jogador não encontrado." };
+      }
+      let category_error = await validateCategory(current_player.tournamentUuid, player.category_uuid);
+      if (category_error) {
+        return { ok: 0, error: 1, message: category_error };
+      }
+      // Só valida quando o nome muda: torneios antigos podem já ter nomes
+      // repetidos, e editar outros dados desses jogadores precisa continuar possível.
+      if (normalizePlayerName(player.name) !== normalizePlayerName(current_player.name)) {
+        let same_name_player = await findPlayerWithSameName(current_player.tournamentUuid, player.name, player.uuid);
+        if (same_name_player) {
+          return { ok: 0, error: 1, message: duplicatedNameMessage(same_name_player) };
+        }
+      }
+
       let resultado = await Players.update({
         start_number: player.start_number,
 
-        name: player.name,
+        name: cleanPlayerName(player.name),
         city: player.city,
         club: player.club,
 
@@ -416,39 +509,92 @@ async function update(e,player){
         fide_id: player.fide_id,
         fide_rating: player.fide_rating,
 
-        categoryUuid: player.category_uuid,
+        categoryUuid: normalizeCategoryUuid(player.category_uuid),
         rounds_out: player.rounds_out,
       },{
         where:{
           uuid:player.uuid
         }
       })
-      // console.log(resultado);
       need_export(player.uuid);
 
       return {ok:1,error:0};
     } catch (error) {
-        console.log(error);
+        console.error(error);
+        return { ok: 0, error: 1, message: errorMessage("Não foi possível salvar o jogador.", error) };
     }
 
 }
 
 async function getLastNumber(tournament_uuid){
-  let retorno = await listFromTournament(null,tournament_uuid);
-  if(retorno.ok === 1){
-    if(retorno.players.length > 0){
-      return retorno.players.length;
+  // Usa o maior número inicial já atribuído, e não a quantidade de jogadores:
+  // após excluir um jogador, a contagem gerava números iniciais repetidos.
+  let max = await Players.max('start_number', {
+    where: {
+      tournamentUuid: tournament_uuid
     }
+  });
+  return (Number.isFinite(max)) ? max : 0;
+}
+
+// Retira o jogador do torneio (desistência, eliminação por W.O. etc.): fica de
+// fora de todas as rodadas ainda não emparceiradas, com 0 ponto, e continua na
+// classificação com o que já fez. É o mesmo que desmarcar essas rodadas em
+// "Rodadas Habilitadas para Este Jogador"; dá para desfazer por lá.
+async function withdraw(e, uuid) {
+  try {
+    let player = await Players.findByPk(uuid);
+    if (!player) return { ok: 0, error: 1, message: "Jogador não encontrado." };
+
+    let tournament_request = await TournamentsController.get(null, player.tournamentUuid);
+    if (tournament_request.ok !== 1) return { ok: 0, error: 1, message: "Torneio não encontrado." };
+    let tournament = tournament_request.tournament;
+    if (tournament.tournament_type !== "SWISS") {
+      return { ok: 0, error: 1, message: "A retirada por rodadas só existe no sistema suíço." };
+    }
+
+    let last_round_request = await RoundsController.getLastRound(null, player.tournamentUuid);
+    let from = ((last_round_request && last_round_request.ok === 1) ? Number(last_round_request.round.number) : 0) + 1;
+    let to = Number(tournament.rounds_number);
+    if (from > to) {
+      return { ok: 0, error: 1, message: "Todas as rodadas do torneio já foram emparceiradas: não há rodadas para retirar o jogador." };
+    }
+
+    let current = player.rounds_out || [];
+    let rounds_out = Array.isArray(current) ? current.slice() : Object.assign({}, current);
+    for (let i = from; i <= to; i++) {
+      rounds_out[i] = Object.assign({}, rounds_out[i] || {}, { status: false, points: 0 });
+    }
+    await Players.update({ rounds_out: rounds_out }, { where: { uuid: uuid } });
+    need_export(uuid);
+    return { ok: 1, error: 0, data: { from: from, to: to } };
+  } catch (error) {
+    console.error(error);
+    return { ok: 0, error: 1, message: errorMessage("Não foi possível retirar o jogador.", error) };
   }
-  return 0;
 }
 
 async function remove(e,uuid, is_delete_event = false) {
   try {
-    // console.log(uuid);
     let player = await Players.findByPk(uuid);
 
     if (player) {
+      // Apagar um jogador apaga em cascata as partidas dele, e os adversários
+      // perdiam os pontos ganhos contra ele (inclusive por W.O.). Quem já foi
+      // emparceirado sai do torneio desmarcando as rodadas restantes.
+      if (!is_delete_event) {
+        let games = await Pairings.count({
+          where: { [Op.or]: [{ player_a_uuid: uuid }, { player_b_uuid: uuid }] }
+        });
+        if (games > 0) {
+          return {
+            ok: 0, error: 1,
+            message: "Este jogador já foi emparceirado e não pode ser apagado: as partidas dele seriam apagadas junto, e os adversários perderiam os pontos ganhos contra ele. " +
+              "Para tirá-lo do torneio, use o botão \"Retirar\" (ele sai das próximas rodadas com 0 ponto e continua na classificação). " +
+              "Se ele só aparece na rodada atual, ainda sem resultados, desfaça o emparceiramento dessa rodada antes de apagar."
+          };
+        }
+      }
       let rows = await Players.destroy({
         where: {
           uuid: uuid
@@ -465,7 +611,8 @@ async function remove(e,uuid, is_delete_event = false) {
     }
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
+      return { ok: 0, error: 1, message: errorMessage("Não foi possível apagar o jogador.", error) };
   }
 }
 
@@ -477,12 +624,18 @@ async function generateReport(e, tournament_uuid){
       return { ok: 1, error: 0 };
     }
   } catch(error) {
-    console.log(error);
+    console.error(error);
   }
   return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
 }
 
 async function reorderPlayers(e,tournament_uuid) {
+  // Zera e regrava os números iniciais numa transação: se falhar no meio, os
+  // números antigos ficam como estavam.
+  return withTransaction(() => reorderPlayersSteps(e, tournament_uuid));
+}
+
+async function reorderPlayersSteps(e,tournament_uuid) {
   try {
     let retorno_tournament = await TournamentsController.get(null,tournament_uuid);
     if(retorno_tournament.ok === 1){
@@ -491,23 +644,21 @@ async function reorderPlayers(e,tournament_uuid) {
       let retorno_players = await listFromTournament(e,tournament_uuid);
 
       if(retorno_players.ok === 1){
-        for(let player of retorno_players.players){
-          player.start_number = 0;
-
-          update(null,player);
-        }
+        // Atualiza apenas o número inicial (sem passar pela validação completa
+        // de update, que recusaria torneios antigos com nomes repetidos) e
+        // espera cada gravação: antes as atualizações rodavam em paralelo, sem await.
+        await Players.update({ start_number: 0 }, { where: { tournamentUuid: tournament_uuid } });
 
         let retorno_players_to_order = await listFromTournament(e,tournament_uuid,tournament.ordering_sequence);
 
-        if(retorno_players_to_order.ok === 1){
-          i = 1;
-          for(let player of retorno_players_to_order.players){
-            player.start_number = i++;
-            // console.log(player.start_number);
-
-            update(null,player);
-          }
+        if(retorno_players_to_order.ok !== 1){
+          return { ok: 0, error: 1, message: "Não foi possível ordenar os jogadores." };
         }
+        let i = 1;
+        for(let player of retorno_players_to_order.players){
+          await Players.update({ start_number: i++ }, { where: { uuid: player.uuid } });
+        }
+        ipcMain.emit("controller.tournaments.need_export", tournament_uuid);
       }
 
 
@@ -516,7 +667,7 @@ async function reorderPlayers(e,tournament_uuid) {
     return {ok:0,error:1,message:""};
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 

@@ -17,7 +17,7 @@ import { DetailRoutingModule } from './detail-routing.module';
 import { DetailComponent } from './detail.component';
 import { SharedModule } from '../shared/shared.module';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { NgxMaskModule } from 'ngx-mask';
+import { NgxMaskDirective } from 'ngx-mask';
 import { NgbModule } from '@ng-bootstrap/ng-bootstrap';
 import { PrintLayoutComponent } from '../print/print-layout/print-layout.component';
 import { ListPlayersComponent } from '../print/reports/list-players/list-players.component';
@@ -41,6 +41,6 @@ import { ListPlayersComponent } from '../print/reports/list-players/list-players
     ListPairingsComponent,
     ListStandingsComponent
   ],
-  imports: [CommonModule, SharedModule, DetailRoutingModule,FontAwesomeModule,NgxMaskModule.forChild(),NgbModule]
+  imports: [CommonModule, SharedModule, DetailRoutingModule,FontAwesomeModule,NgxMaskDirective,NgbModule]
 })
 export class DetailModule {}

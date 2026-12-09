@@ -1,5 +1,9 @@
 # XadrezSuíço Emparceirador
 
+> Este repositório continua o desenvolvimento do XadrezSuíço Emparceirador, criado por
+> **João Paulo Polles** ([XadrezSuico/Emparceirador](https://github.com/XadrezSuico/Emparceirador)).
+> A apresentação abaixo é do autor original; as seções de instalação e de regras de emparceiramento e desempate foram atualizadas.
+
 Seja bem-vindo ao XadrezSuíço Emparceirador - o primeiro software open-source e gratuito emparceirador de Eventos/Torneios de Xadrez.
 
 ### O que é o XadrezSuíço
@@ -19,32 +23,42 @@ O projeto foi desenvolvido em uma mescla de Web com Desktop, utilizando-se de An
 
 Para facilitar o início do projeto, foi utilizado um _boilerplate_ para início do desenvolvimento, o [maximegris/angular-electron](https://github.com/maximegris/angular-electron), onde já forneceu o angular e o electron já devidamente configurados para início do projeto.
 
-Então, caso deseja baixar o código e executar em sua máquina, é possível seguir o tutorial de início do _angular-electron_ ou então seguir os seguintes comandos abaixo:
+### Como rodar a partir do código
 
-    git clone git@github.com:XadrezSuico/Emparceirador.git
+**Requisitos:** [Node.js](https://nodejs.org) 22 (no mínimo 22.22.3, exigido pelo Angular 22; é a versão usada no CI e a indicada no arquivo `.nvmrc` para quem usa o `nvm`) e o Git. O programa roda no Windows 10 ou mais novo: o Electron deixou de suportar o Windows 7, 8 e 8.1.
+
+O projeto tem **dois** `package.json`: o da raiz (interface em Angular e o Electron) e o da pasta `app/` (o "backend" que roda no processo principal do Electron: banco de dados, emparceiramento, relatórios). As duas instalações são necessárias:
+
+    git clone https://github.com/XadrezSuico/Emparceirador.git
     cd Emparceirador
     npm install
     cd app
     npm install
     cd ..
 
-Estando na pasta raiz do projeto, é possível então rodar o software localmente através do código. Vale constar que, há uma integração do electron através do _ipcMain_ e do _ipcRenderer_ com a emissão de eventos onde ocorre a operação do sistema. É possível ter mais informações sobre essa intercomunicação [através deste link](https://www.electronjs.org/docs/latest/tutorial/ipc).
-Então, para que o software rode corretamente é necessário executar tanto o angular quanto o electron, e o seguinte comando faz isto:
+> Rode o `npm install` de cada pasta **dentro** dela (ou `npm install --prefix app` a partir da raiz). Rodar `npm install --prefix app` já dentro de `app/` procura `app/app/package.json` e falha.
 
-    npm run electron:local
+Para usar o programa em modo de desenvolvimento, a partir da pasta raiz:
 
-Este comando efetua o _build_ do código-fonte do Angular e gera um empacotamento para rodar em teste do Electron junto com o código do _front-end_ compilado, digamos assim.
+    npm start
 
-Há outros comandos existentes do projeto do _angular-electron_, porém, não recomendo muito a utilização. Segue a lista:
+O comando sobe a interface em `http://localhost:4200` e abre a **janela do Electron**. Use o programa por essa janela: aberto direto no navegador, o endereço `localhost:4200` mostra a tela em branco, porque a interface depende do Electron para falar com o banco de dados.
 
-| Comando                  | Descrição                                                                                           |
-|--------------------------|-------------------------------------------------------------------------------------------------------|
-| `npm run ng:serve`       | Executa o front-end no navegador (Modo desenvolvedor)                                                         |
-| `npm run web:build`      | Efetua o _build_ do código-fonte do Front-end Angular para ser possível o uso diretamente no navegador. Os arquivos compilados estarão disponíveis na pasta /dist. |
-| `npm run electron:local` | Efetua o _build_ do código-fonte do Front-end Angular e inicia o Electron localmente. (RECOMANDADO)                                                    |
-| `npm run electron:build` | fetua o _build_ do código-fonte do Front-end Angular e compila um aplicativo de acordo com o seu sistema operacional.                  |
+Outros comandos:
 
-Para mais informações sobre o "core" do _angular-electron_ é possível obter no repositório do mesmo, acessível através [deste link](https://github.com/maximegris/angular-electron).
+| Comando | Descrição |
+|---------|-----------|
+| `npm start` | Interface com recarga automática + janela do Electron (desenvolvimento). |
+| `npm run electron:local` | Compila a interface e abre o Electron com o código compilado. |
+| `npm run electron:build` | Gera o instalador/executável para o sistema operacional atual (pasta `release/`). |
+| `npm run lint` | Verifica o código da interface (ESLint). |
+| `npm test` | Testes da interface (Karma, dentro do Electron). |
+| `cd app && npm test` | Testes do backend: emparceiramento, desempates, transações etc. Ver [app/tests/README.md](app/tests/README.md). |
+| `npm run e2e` | Compila a interface e roda os testes de ponta a ponta (Playwright) no programa de verdade: cria um evento, um torneio suíço com 5 jogadores, emparceira e lança 2 rodadas, confere byes, classificação, PDF e o arquivo exportado, e importa esse arquivo num perfil novo. Usa uma pasta de dados temporária. |
+
+O banco de dados (`database.sqlite`) fica na pasta de dados do usuário do programa; no Windows, em `%APPDATA%\xadrezsuico-emparceirador\`. As colunas novas são criadas sozinhas na primeira abertura (`app/db/migrations.js`). Para testar sem mexer nos seus dados, abra o Electron com outra pasta de dados, por exemplo `npm run electron:local -- --user-data-dir=C:\temp\xadrez-teste`.
+
+A interface roda isolada do Node (`contextIsolation`, `sandbox`). Ela fala com o processo principal só pelo `app/preload.ts`, que libera os canais do programa: `controller.*` para chamadas, `controllers.*` para avisos e `set-title` ([documentação do IPC do Electron](https://www.electronjs.org/docs/latest/tutorial/ipc)).
 
 #### Ideia básica de funcionamento do software
 O XadrezSuíço Emparceirador quando executado possui um banco de dados `sqlite` que é salvo dentro da pasta de dados do usuário do software. Neste banco de dados é onde fica armazenado os dados do software. 
@@ -57,9 +71,13 @@ O arquivo de exportação, além das infomações do evento ele possui um hash d
 
 O sistema se baseia na ideia de eventos de xadrez, e não torneios como os outros softwares trabalham. Geralmente é necessário possuir um arquivo criado para cada torneio que é operado e quando necessita-se trabalhar com um evento com mais do que um torneio, é necessário possuir mais do que um torneio aberto para operação. Com isso a ideia é que em um evento possua de 1 a mais torneios, onde não necessite a abertura de mais do que um "arquivo" por vez.
 
-Para o emparceiramento Suíço, atualmente é utilizado um pequeno algoritmo criado por mim, porém, que estarei alterando em breve, para uma biblioteca já existente ou então para algo mais robusto, visto que este ainda não atende os requisitos de evitar que um enxadrista jogue duas vezes com a mesma pessoa e também sobre evitar que jogue mais de duas vezes seguidas com a mesma cor.
+#### Emparceiramento e desempates
 
-Quanto ao emparceiramento Todos-contra-todos, também conhecido como Round-robin ou Schüring, é utilizada a biblioteca [`robin.js`](https://github.com/pensierinmusica/robin-js), onde gera o emparceiramento do torneio como um todo para o sistema.
+- **Suíço:** no Windows e no Linux (64 bits) o emparceiramento é feito pelo [bbpPairings](https://github.com/BieremaBoyzProgramming/bbpPairings), motor homologado pela FIDE que implementa o **Sistema Holandês** (C.04.3, regras de 2025 em vigor desde 2026); o executável acompanha o programa em `app/vendor/bbpPairings` (licença Apache-2.0). No macOS, ou se o motor falhar, o programa usa o emparceiramento próprio (biblioteca [`tournament-pairings`](https://www.npmjs.com/package/tournament-pairings)), que não é o Sistema Holandês. Nos dois casos as regras obrigatórias são conferidas pelo programa (`app/helpers/swiss-rules.helper.js`) e uma rodada que as quebre nunca é gravada: dois jogadores não se enfrentam duas vezes; ninguém recebe o bye duas vezes (nem quem já venceu por W.O.); ninguém joga três vezes seguidas com a mesma cor e a diferença entre Brancas e Negras nunca passa de 2. O Sistema Holandês permite repetir a cor na última rodada nas partidas com um líder (quem tem mais da metade dos pontos possíveis), para que os líderes joguem entre si. Por padrão o programa não aceita essa exceção e, nesse caso, usa o emparceiramento próprio; ela pode ser ligada por torneio, na edição do torneio (“Última rodada: seguir a exceção de cor da FIDE para os líderes”). O número de rodadas é limitado pela quantidade de jogadores (n − 1 com número par, n com número ímpar; com 3 jogadores, no máximo 3 rodadas).
+- **Bye:** vale os pontos configurados no torneio (padrão: 1 ponto, como prevê a FIDE C.04.1). Jogador ausente numa rodada recebe os pontos definidos na ausência.
+- **W.O.:** a vitória por W.O. vale os pontos configurados no torneio (padrão: 1). Pela FIDE (C.04.2), W.O. não conta como partida jogada.
+- **Schüring (todos contra todos):** segue as tabelas de Berger da FIDE (C.05, Anexo 1).
+- **Desempates:** implementados conforme o regulamento de desempates da FIDE (C.07, versão de 2026), inclusive o tratamento das rodadas não jogadas (bye, W.O., ausência) no Buchholz e no Sonneborn-Berger: Buchholz (total e com cortes), Sonneborn-Berger, confronto direto, número de vitórias, partidas vencidas, partidas de Negras, vitórias de Negras, pontuação progressiva e média de rating dos adversários. O Sistema Arranz também está disponível, mas não faz parte do regulamento da FIDE. O confronto direto é uma versão simplificada do artigo 6 do C.07.
 
 Há a ideia de implementar mais funcionalidades, dentre elas:
 - Mais critérios de desempate;

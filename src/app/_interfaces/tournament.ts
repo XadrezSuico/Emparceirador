@@ -13,6 +13,13 @@ export interface Tournament{
   rounds_number?:number;
   table_start_number?:number;
 
+  // Pontos da vitória por W.O. (0, 0.5 ou 1; padrão 1).
+  forfeit_win_points?:number;
+  // Pontos do bye do emparceiramento no suíço (0, 0.5 ou 1; padrão 1).
+  bye_points?:number;
+  // Suíço: na última rodada, aceitar a exceção de cor da FIDE para os líderes.
+  fide_color_exception?:boolean;
+
   event_uuid?:string;
 
   tiebreaks?:Array<Tiebreak>;

@@ -24,10 +24,9 @@ module.exports.setEvents = (ipcMain, pdf_window) => {
     window_to_PDF.webContents.printToPDF(options).then(data => {
       fs.writeFile(pdfPath, data, (error) => {
         if (error) throw error
-        console.log(`Wrote PDF successfully to ${pdfPath}`)
       })
     }).catch(error => {
-      console.log(`Failed to write PDF to ${pdfPath}: `, error)
+      console.error(`Failed to write PDF to ${pdfPath}: `, error)
     })
   })
 
@@ -38,5 +37,4 @@ module.exports.setEvents = (ipcMain, pdf_window) => {
 async function listReport(name,tournament,players) {
 
 
-  console.log("finished");
 }

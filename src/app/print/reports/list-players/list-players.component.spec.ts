@@ -1,17 +1,29 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { FormsModule } from '@angular/forms';
+import { RouterTestingModule } from '@angular/router/testing';
+import { NgbModule } from '@ng-bootstrap/ng-bootstrap';
 
 import { ListPlayersComponent } from './list-players.component';
+import { ELECTRON_SERVICE_MOCK_PROVIDER } from '../../../testing/electron-service.mock';
 
+// Teste de fumaça: o componente é criado com os módulos que o template usa.
+// Componentes filhos e atributos de outras bibliotecas (fa-icon, mask...) são
+// ignorados pelo NO_ERRORS_SCHEMA.
 describe('ListPlayersComponent', () => {
   let component: ListPlayersComponent;
   let fixture: ComponentFixture<ListPlayersComponent>;
 
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      declarations: [ ListPlayersComponent ]
-    })
-    .compileComponents();
+  beforeEach(waitForAsync(() => {
+    TestBed.configureTestingModule({
+      providers: [ELECTRON_SERVICE_MOCK_PROVIDER],
+      declarations: [ListPlayersComponent],
+      imports: [FormsModule, NgbModule, RouterTestingModule],
+      schemas: [NO_ERRORS_SCHEMA]
+    }).compileComponents();
+  }));
 
+  beforeEach(() => {
     fixture = TestBed.createComponent(ListPlayersComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();

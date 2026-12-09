@@ -1,5 +1,5 @@
 import { Ordering } from './../../../../../../_interfaces/_enums/_ordering';
-import { Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { ElectronService } from '../../../../../../core/services';
 import { Category } from '../../../../../../_interfaces/category';
@@ -10,9 +10,11 @@ import {jsPDF} from 'jspdf';
 import { faCheck, faTimes } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
-  selector: 'app-players-tournament',
-  templateUrl: './players-tournament.component.html',
-  styleUrls: ['./players-tournament.component.scss']
+    selector: 'app-players-tournament',
+    templateUrl: './players-tournament.component.html',
+    styleUrls: ['./players-tournament.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class PlayersTournamentComponent implements OnInit {
 
@@ -89,11 +91,13 @@ export class PlayersTournamentComponent implements OnInit {
     }
   }
   async categories_list(){
+    // Torneios antigos podem não ter categoria: cria "Absoluto" para que seja
+    // possível cadastrar jogadores (a categoria é obrigatória).
+    await this.electronService.ipcRenderer.invoke("controller.categories.ensureDefault", this.tournament_uuid);
     let  retorno = await this.electronService.ipcRenderer.invoke("controller.categories.listFromTournament", this.tournament_uuid);
     if(retorno.ok){
       this.categories = retorno.categories;
 
-      console.log(this.categories);
     }
   }
 
@@ -101,8 +105,8 @@ export class PlayersTournamentComponent implements OnInit {
   async get(content,uuid){
     let  retorno = await this.electronService.ipcRenderer.invoke("controller.players.get", uuid);
     if(retorno.ok){
-      this.player = retorno.player;
       this.player = JSON.parse(JSON.stringify(retorno.player));
+      this.player_from = JSON.parse(JSON.stringify(retorno.player));
 
       this.open(content);
     }
@@ -121,7 +125,8 @@ export class PlayersTournamentComponent implements OnInit {
         uuid: '',
         name:''
       },
-      category_uuid: ''
+      // Com uma única categoria (ex.: "Absoluto"), ela já vem selecionada.
+      category_uuid: (this.categories.length === 1) ? this.categories[0].uuid : ''
     };
 
     this.open(content);
@@ -137,45 +142,47 @@ export class PlayersTournamentComponent implements OnInit {
 	}
 
   async save(){
+    let is_new = !this.player.uuid;
     let retorno;
-    if(this.player.uuid){
-      retorno = await this.electronService.ipcRenderer.invoke("controller.players.update", this.player);
-
-      if(retorno.ok === 1){
-        Swal.fire({
-          title: 'Sucesso!',
-          text: 'Jogador editado com sucesso!',
-          icon: 'success',
-          confirmButtonText: 'Fechar',
-          toast: true,
-          position: 'top-right',
-          timer: 3000,
-          timerProgressBar: true,
-        });
-
-        if(this.player.category_uuid !== this.player_from.category_uuid){
-          this.updateStandings();
-        }
+    try {
+      if(is_new){
+        retorno = await this.electronService.ipcRenderer.invoke("controller.players.create", this.tournament_uuid, this.player);
+      }else{
+        retorno = await this.electronService.ipcRenderer.invoke("controller.players.update", this.player);
       }
-    }else{
-      retorno = await this.electronService.ipcRenderer.invoke("controller.players.create", this.tournament_uuid, this.player);
+    } catch (error) {
+      console.error(error);
+      retorno = null;
+    }
 
-
+    if(!retorno || retorno.ok !== 1){
       Swal.fire({
-        title: 'Sucesso!',
-        text: 'Jogador inserido com sucesso!',
-        icon: 'success',
-        confirmButtonText: 'Fechar',
-        toast: true,
-        position: 'top-right',
-        timer: 3000,
-        timerProgressBar: true,
+        title: 'Erro!',
+        text: (retorno && retorno.message) ? retorno.message : 'Não foi possível salvar o jogador.',
+        icon: 'error',
+        confirmButtonText: 'Fechar'
       });
+      return;
     }
-    if(retorno.ok){
-      this.list();
-      this.modalService.dismissAll();
+
+    Swal.fire({
+      title: 'Sucesso!',
+      text: (is_new) ? 'Jogador inserido com sucesso!' : 'Jogador editado com sucesso!',
+      icon: 'success',
+      confirmButtonText: 'Fechar',
+      toast: true,
+      position: 'top-right',
+      timer: 3000,
+      timerProgressBar: true,
+    });
+
+    // null (sem categoria vindo do banco) e '' (opção "Sem categoria") são a mesma coisa.
+    if(!is_new && (this.player.category_uuid || null) !== (this.player_from.category_uuid || null)){
+      this.updateStandings();
     }
+
+    this.list();
+    this.modalService.dismissAll();
   }
 
   playerRoundEnabled(round_number){
@@ -221,7 +228,6 @@ export class PlayersTournamentComponent implements OnInit {
       if(!this.player.rounds_out){
         this.player.rounds_out = [];
       }
-      console.log(String(this.player.rounds_out[round_number].status));
       if(this.player.rounds_out[round_number]){
         this.player.rounds_out[round_number].status = !this.player.rounds_out[round_number].status;
       }else{
@@ -230,8 +236,6 @@ export class PlayersTournamentComponent implements OnInit {
           points: 0
         };
       }
-      console.log(this.player.rounds_out[round_number]);
-      console.log(this.player.rounds_out);
       return true;
     }
   }
@@ -240,7 +244,6 @@ export class PlayersTournamentComponent implements OnInit {
       if(!this.player.rounds_out){
         this.player.rounds_out = [];
       }
-      console.log(String(this.player.rounds_out[round_number].points));
       if(this.player.rounds_out[round_number]){
         this.player.rounds_out[round_number].points = value;
       }else{
@@ -249,8 +252,6 @@ export class PlayersTournamentComponent implements OnInit {
           points: value
         };
       }
-      console.log(this.player.rounds_out[round_number]);
-      console.log(this.player.rounds_out);
       return true;
     }
   }
@@ -259,10 +260,62 @@ export class PlayersTournamentComponent implements OnInit {
   async updateStandings(){
     let first_round_request = await this.electronService.ipcRenderer.invoke("controller.rounds.getByNumber",this.tournament.uuid,1);
     if(first_round_request.ok === 1){
-      let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
-      if(retorno.ok == 1){
-        console.log("Standings updated");
+      await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
+    }
+  }
+
+  // "Retirar" só faz sentido no suíço, depois da 1ª rodada e enquanto houver
+  // rodadas a emparceirar.
+  canWithdraw(): boolean {
+    let last = Number(this.last_round_number) || 0;
+    return !!this.tournament && this.tournament.tournament_type === 'SWISS'
+      && last > 0 && last < Number(this.tournament.rounds_number);
+  }
+
+  showWithdrawModal(player){
+    let from = (Number(this.last_round_number) || 0) + 1;
+    let to = Number(this.tournament.rounds_number);
+    let rounds = (from === to) ? "da rodada ".concat(String(from)) : "das rodadas ".concat(String(from)).concat(" a ").concat(String(to));
+    Swal.fire({
+      title: 'Retirar do torneio',
+      html: "Retirar o jogador '".concat(player.name).concat(" (No. ").concat(player.start_number).concat(")' ")
+        .concat(rounds).concat("?<br><br>Ele não será mais emparceirado e recebe 0 ponto nessas rodadas. ")
+        .concat("Os resultados já lançados e os pontos dos adversários não mudam, e ele continua na classificação.<br><br>")
+        .concat("Para desfazer, edite o jogador e marque de novo as rodadas em \"Rodadas Habilitadas para Este Jogador\"."),
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#3085d6',
+      cancelButtonColor: '#d33',
+      confirmButtonText: 'Retirar',
+      cancelButtonText: 'Cancelar'
+    })
+    .then((result) => {
+      if (result.isConfirmed) {
+        this.withdraw(player.uuid);
       }
+    })
+  }
+  async withdraw(uuid){
+    let retorno = await this.electronService.ipcRenderer.invoke("controller.players.withdraw", uuid);
+    if(retorno.ok === 1){
+      Swal.fire({
+        title: 'Sucesso!',
+        text: 'Jogador retirado das próximas rodadas.',
+        icon: 'success',
+        confirmButtonText: 'Fechar',
+        toast: true,
+        position: 'top-right',
+        timer: 3000,
+        timerProgressBar: true,
+      });
+      this.list();
+    }else{
+      Swal.fire({
+        title: 'Erro!',
+        text: retorno.message,
+        icon: 'error',
+        confirmButtonText: 'Fechar'
+      });
     }
   }
 
@@ -348,9 +401,7 @@ export class PlayersTournamentComponent implements OnInit {
   async printReport() {
     this.is_requesting_emmiter.emit(true);
 
-    let retorno = await this.electronService.ipcRenderer.invoke("controller.players.generateReport", this.tournament_uuid);
-    if(retorno.ok){
-    }
+    await this.electronService.ipcRenderer.invoke("controller.players.generateReport", this.tournament_uuid);
 
     this.is_requesting_emmiter.emit(false);
   }

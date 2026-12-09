@@ -5,15 +5,17 @@
       <app-dashboard-tournament [event_uuid]="event_uuid" (new_tournament_event_emitter)="onNewTournament($event)"></app-dashboard-tournament>
     </ng-template>
   </ng-container>
-  <ng-container ngbNavItem *ngFor="let tournament of tournaments">
-    <a ngbNavLink><fa-icon [icon]="tournament_icon"></fa-icon> {{tournament.name}}</a>
-    <ng-template ngbNavContent>
-      <app-dashboard-tournament
-        [event_uuid]="event_uuid"
-        [tournament_uuid]="tournament.uuid"
+  @for (tournament of tournaments; track tournament) {
+    <ng-container ngbNavItem>
+      <a ngbNavLink><fa-icon [icon]="tournament_icon"></fa-icon> {{tournament.name}}</a>
+      <ng-template ngbNavContent>
+        <app-dashboard-tournament
+          [event_uuid]="event_uuid"
+          [tournament_uuid]="tournament.uuid"
         (is_requesting_emmiter)="requestingChange($event)"></app-dashboard-tournament>
-    </ng-template>
-  </ng-container>
+      </ng-template>
+    </ng-container>
+  }
 </nav>
 
 <div [ngbNavOutlet]="nav" class="mt-2"></div>

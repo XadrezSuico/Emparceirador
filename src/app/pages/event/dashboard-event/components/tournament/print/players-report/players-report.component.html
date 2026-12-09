@@ -1,5 +1,7 @@
 <div #printDiv>
-  <h1 *ngIf="tournament.event">{{tournament.event.name}}</h1>
+  @if (tournament.event) {
+    <h1>{{tournament.event.name}}</h1>
+  }
   <h2>Torneio: {{tournament.name}}</h2>
   <table>
     <thead>
@@ -17,27 +19,39 @@
       </tr>
     </thead>
     <tbody>
-      <tr *ngFor="let player of players">
-        <td>{{player.start_number}}</td>
-        <td>{{player.name}}</td>
-        <td>{{player.borndate}}</td>
-
-        <td *ngIf="player.category">{{player.category.name}}</td>
-        <td *ngIf="!player.category">-</td>
-
-        <td>{{player.int_rating}}</td>
-        <td>{{player.xz_rating}}</td>
-        <td>{{player.nat_rating}}</td>
-        <td>{{player.fide_rating}}</td>
-        <td>
-          <span *ngIf="player.city">{{player.city.name}}</span>
-          <span *ngIf="!player.city">-</span>
-        </td>
-        <td>
-          <span *ngIf="player.club">{{player.club.name}}</span>
-          <span *ngIf="!player.club">-</span>
-        </td>
-      </tr>
+      @for (player of players; track player) {
+        <tr>
+          <td>{{player.start_number}}</td>
+          <td>{{player.name}}</td>
+          <td>{{player.borndate}}</td>
+          @if (player.category) {
+            <td>{{player.category.name}}</td>
+          }
+          @if (!player.category) {
+            <td>-</td>
+          }
+          <td>{{player.int_rating}}</td>
+          <td>{{player.xz_rating}}</td>
+          <td>{{player.nat_rating}}</td>
+          <td>{{player.fide_rating}}</td>
+          <td>
+            @if (player.city) {
+              <span>{{player.city.name}}</span>
+            }
+            @if (!player.city) {
+              <span>-</span>
+            }
+          </td>
+          <td>
+            @if (player.club) {
+              <span>{{player.club.name}}</span>
+            }
+            @if (!player.club) {
+              <span>-</span>
+            }
+          </td>
+        </tr>
+      }
     </tbody>
   </table>
 </div>

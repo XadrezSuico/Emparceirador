@@ -454,6 +454,144 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
   }
 
 
+  /*
+   *
+   * AJUSTE MANUAL DO EMPARCEIRAMENTO (árbitro)
+   *
+   * Só no suíço e só na rodada mais recente. O backend confere as regras do
+   * suíço (revanche, segundo bye, cores) e, se alguma for quebrada, pede
+   * confirmação antes de gravar.
+   */
+
+  manualAdjustEnabled(){
+    if(this.tournament?.tournament_type !== TournamentType.SWISS) return false;
+    if(Number(this.selected_round_number) <= 0 || Number(this.selected_round_number) !== Number(this.last_round_number)) return false;
+    if(this.row_selected < 0 || this.row_selected >= this.pairings.length) return false;
+    return this.pairings[this.row_selected].bye_type !== 'ABSENT';
+  }
+
+  // Mesa que pode receber outro jogador: bye do emparceiramento ou partida sem resultado.
+  private isSwappable(pairing){
+    return pairing.bye_type !== 'ABSENT' && (pairing.is_bye || !pairing.have_result);
+  }
+
+  canSwapSelectedPlayers(){
+    return this.manualAdjustEnabled() && this.isSwappable(this.pairings[this.row_selected]);
+  }
+
+  private escapeHtml(text){
+    return String(text ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  private seatLabel(pairing, side){
+    let player = (side === 'a') ? pairing.player_a : pairing.player_b;
+    let name = (player) ? player.name : '';
+    if(pairing.is_bye) return 'Bye — '.concat(name);
+    return 'Mesa '.concat(String(pairing.number)).concat(' — ').concat(name).concat((side === 'a') ? ' (Brancas)' : ' (Negras)');
+  }
+
+  async swapColors(){
+    if(!this.manualAdjustEnabled()) return;
+    let pairing = this.pairings[this.row_selected];
+    if(pairing.is_bye) return;
+    await this.adjustPairings({ type: 'SWAP_COLORS', pairing_uuid: pairing.uuid });
+  }
+
+  async showSwapPlayersModal(){
+    if(!this.canSwapSelectedPlayers()) return;
+    let selected = this.pairings[this.row_selected];
+
+    let own = [{ uuid: selected.player_a_uuid, label: this.seatLabel(selected, 'a') }];
+    if(!selected.is_bye && selected.player_b_uuid) own.push({ uuid: selected.player_b_uuid, label: this.seatLabel(selected, 'b') });
+
+    let others = [];
+    for(let pairing of this.pairings){
+      if(pairing === selected || !this.isSwappable(pairing)) continue;
+      others.push({ uuid: pairing.player_a_uuid, label: this.seatLabel(pairing, 'a') });
+      if(!pairing.is_bye && pairing.player_b_uuid) others.push({ uuid: pairing.player_b_uuid, label: this.seatLabel(pairing, 'b') });
+    }
+    if(others.length === 0){
+      Swal.fire({ title: 'Trocar jogador', text: 'Não há outra mesa sem resultado para fazer a troca.', icon: 'info', confirmButtonText: 'Fechar' });
+      return;
+    }
+
+    let options = (list) => list.map((item) => '<option value="'.concat(this.escapeHtml(item.uuid)).concat('">').concat(this.escapeHtml(item.label)).concat('</option>')).join('');
+    let result = await Swal.fire({
+      title: 'Trocar jogador',
+      html: '<div class="text-start">'
+        .concat('<label class="form-label" for="swap-player-x">Jogador desta mesa</label>')
+        .concat('<select id="swap-player-x" class="form-select mb-3">').concat(options(own)).concat('</select>')
+        .concat('<label class="form-label" for="swap-player-y">Trocar de lugar com</label>')
+        .concat('<select id="swap-player-y" class="form-select">').concat(options(others)).concat('</select>')
+        .concat('</div>'),
+      showCancelButton: true,
+      confirmButtonText: 'Trocar',
+      cancelButtonText: 'Cancelar',
+      focusConfirm: false,
+      preConfirm: () => ({
+        x: (document.getElementById('swap-player-x') as HTMLSelectElement).value,
+        y: (document.getElementById('swap-player-y') as HTMLSelectElement).value,
+      }),
+    });
+    if(result.isConfirmed && result.value){
+      await this.adjustPairings({ type: 'SWAP_PLAYERS', player_x_uuid: result.value.x, player_y_uuid: result.value.y });
+    }
+  }
+
+  async adjustPairings(action, confirm = false){
+    let row = this.row_selected;
+    this.is_requesting_emmiter.emit(true);
+    let retorno;
+    try {
+      retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.adjustPairings", this.tournament_uuid, this.last_round_number, action, confirm);
+    } catch (error) {
+      console.error(error);
+      retorno = { ok: 0, message: 'Erro inesperado ao ajustar o emparceiramento.' };
+    } finally {
+      this.is_requesting_emmiter.emit(false);
+    }
+
+    if(retorno && retorno.needs_confirmation){
+      let list = (retorno.warnings || []).map((w) => '<li>'.concat(this.escapeHtml(w)).concat('</li>')).join('');
+      let answer = await Swal.fire({
+        title: 'Regras do suíço',
+        html: '<div class="text-start">Este ajuste quebra regras do sistema suíço:<ul class="mt-2">'.concat(list)
+          .concat('</ul>Gravar mesmo assim? (decisão do árbitro)</div>'),
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        confirmButtonText: 'Gravar mesmo assim',
+        cancelButtonText: 'Cancelar',
+      });
+      if(answer.isConfirmed) await this.adjustPairings(action, true);
+      return;
+    }
+
+    if(retorno && retorno.ok === 1){
+      await this.getPairings();
+      if(row >= 0 && row < this.pairings.length) this.row_selected = row;
+      this.statusSelectedRound();
+      this.result_change_emitter.emit();
+      Swal.fire({
+        title: 'Sucesso!',
+        text: 'Emparceiramento ajustado.',
+        icon: 'success',
+        confirmButtonText: 'Fechar',
+        toast: true,
+        position: 'top-right',
+        timer: 3000,
+        timerProgressBar: true,
+      });
+    }else{
+      Swal.fire({
+        title: 'Erro!',
+        text: (retorno && retorno.message) ? retorno.message : 'Não foi possível ajustar o emparceiramento.',
+        icon: 'error',
+        confirmButtonText: 'Fechar'
+      });
+    }
+  }
+
   @HostListener('document:keypress', ['$event'])
   handleKeyboardEvent(event: KeyboardEvent) {
     if(this.pointsButtonsEnabled()){

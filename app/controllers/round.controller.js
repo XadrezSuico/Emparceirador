@@ -20,6 +20,8 @@ const { bergerRounds } = require('../helpers/berger.helper');
 const swissRules = require('../helpers/swiss-rules.helper');
 const unplayedRounds = require('../helpers/unplayed-rounds.helper');
 const bbpPairings = require('../helpers/bbp-pairings.helper');
+const manualPairing = require('../helpers/manual-pairing.helper');
+const Pairings = require('../models/pairing.model');
 
 module.exports.setEvents = (ipcMain) => {
   database.sync();
@@ -34,6 +36,7 @@ module.exports.setEvents = (ipcMain) => {
   ipcMain.handle('controller.rounds.generateRound', generateRound)
   ipcMain.handle('controller.rounds.canGenerateNewRound', canGenerateNewRound)
   ipcMain.handle('controller.rounds.unPairRound', unPairRound)
+  ipcMain.handle('controller.rounds.adjustPairings', adjustPairings)
   ipcMain.handle('controller.rounds.updateStandings', updateStandings)
   ipcMain.handle('controller.rounds.updateStandingsFromTournament', updateStandingsFromTournament)
 
@@ -53,6 +56,7 @@ module.exports.generateRound = generateRound;
 module.exports.canGenerateNewRound = canGenerateNewRound;
 module.exports.updateStandings = updateStandings;
 module.exports.remove = remove;
+module.exports.adjustPairings = adjustPairings;
 
 
 async function need_export(rounds_uuid) {
@@ -389,6 +393,80 @@ async function unPairRoundSteps(tournament_uuid, round_number) {
   }else{
     return { ok: 0, error: 1, message: "Torneio não encontrado"};
   }
+}
+
+// Ajuste manual do emparceiramento pelo árbitro, só na rodada mais recente do
+// suíço: inverter as cores de uma mesa ou trocar dois jogadores de lugar (ver
+// helpers/manual-pairing). Se a mudança quebrar alguma regra do suíço, nada é
+// gravado e a resposta traz needs_confirmation e os avisos; com confirm = true
+// a mudança é gravada mesmo assim (decisão do árbitro).
+async function adjustPairings(e, tournament_uuid, round_number, action, confirm = false) {
+  try {
+    return await withTransaction(() => adjustPairingsSteps(tournament_uuid, Number(round_number), action, confirm === true));
+  } catch (error) {
+    console.error(error);
+    return { ok: 0, error: 1, message: "Erro ao ajustar o emparceiramento: ".concat((error && error.message) ? error.message : String(error)) };
+  }
+}
+
+async function adjustPairingsSteps(tournament_uuid, round_number, action, confirm) {
+  let tournament_request = await TournamentsController.get(null, tournament_uuid);
+  if (!tournament_request || tournament_request.ok !== 1) {
+    return { ok: 0, error: 1, message: "Torneio não encontrado." };
+  }
+  let tournament = tournament_request.tournament;
+  if (tournament.tournament_type !== "SWISS") {
+    return { ok: 0, error: 1, message: "O ajuste manual do emparceiramento é só para o sistema suíço." };
+  }
+  let last_round = await getLastRound(null, tournament_uuid);
+  if (!last_round || last_round.ok !== 1 || Number(last_round.round.number) !== round_number) {
+    return { ok: 0, error: 1, message: "Só é possível ajustar o emparceiramento da rodada mais recente." };
+  }
+  let round_uuid = last_round.round.uuid;
+
+  let players_request = await PlayersController.listFromTournament(null, tournament_uuid);
+  if (!players_request || players_request.ok !== 1) {
+    return { ok: 0, error: 1, message: "Não foi possível carregar os jogadores do torneio." };
+  }
+  let names = new Map(players_request.players.map(p => [p.uuid, p.name]));
+
+  let boards = (await Pairings.findAll({ where: { roundUuid: round_uuid }, order: [["number", "ASC"]] }))
+    .map(p => p.get({ plain: true }));
+  let applied = manualPairing.applyAction(boards, action, names);
+  if (applied.ok !== 1) return { ok: 0, error: 1, message: applied.message };
+
+  let history = new Map(players_request.players.map(p => [p.uuid, []]));
+  if (round_number > 1) {
+    let pairings_request = await PairingsController.listForTiebreaks(tournament_uuid, round_number - 1);
+    if (!pairings_request || pairings_request.ok !== 1) {
+      return { ok: 0, error: 1, message: "Não foi possível carregar os emparceiramentos anteriores." };
+    }
+    history = unplayedRounds.buildHistory(pairings_request.pairings, players_request.players.map(p => p.uuid), round_number - 1);
+  }
+  let color_exempt = manualPairing.colorExemptUuids(history, round_number, tournament.rounds_number, tournament.fide_color_exception === true);
+  let warnings = manualPairing.warnings(applied.changed, history, names, color_exempt);
+  if (warnings.length > 0 && !confirm) {
+    return { ok: 0, error: 0, needs_confirmation: 1, warnings: warnings };
+  }
+
+  for (let board of applied.changed) {
+    await Pairings.update({
+      player_a_uuid: board.player_a_uuid,
+      player_a_result: board.player_a_result,
+      player_a_wo: board.player_a_wo,
+      player_b_uuid: board.player_b_uuid,
+      player_b_result: board.player_b_result,
+      player_b_wo: board.player_b_wo,
+    }, { where: { uuid: board.uuid } });
+  }
+
+  // O bye muda de dono: a classificação da rodada é recalculada.
+  let standings_request = await updateStandings(null, round_uuid);
+  if (!standings_request || standings_request.ok !== 1) {
+    return { ok: 0, error: 1, message: "Não foi possível recalcular a classificação; o emparceiramento não foi alterado." };
+  }
+  need_export(round_uuid);
+  return { ok: 1, error: 0, warnings: warnings };
 }
 
 async function generateRoundSwiss(tournament){

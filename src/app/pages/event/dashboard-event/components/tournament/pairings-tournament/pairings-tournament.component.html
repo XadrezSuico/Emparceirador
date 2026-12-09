@@ -62,6 +62,18 @@
   <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,0)"
   ngbTooltip="W.O. duplo: nenhum dos dois jogadores compareceu. Ambos ficam com 0 ponto. Atalho: 6" placement="bottom" container="body">- | -</button>
 }
+@if (manualAdjustEnabled()) {
+  <span class="manual-adjust">
+    @if (!pairings[row_selected].is_bye) {
+      <button type="button" class="btn btn-sm btn-outline-secondary btn-result" (click)="swapColors()"
+      ngbTooltip="Ajuste manual do árbitro: inverte as cores dos jogadores desta mesa. Se a mesa já tem resultado, ele acompanha os jogadores." placement="bottom" container="body">Inverter cores</button>
+    }
+    @if (canSwapSelectedPlayers()) {
+      <button type="button" class="btn btn-sm btn-outline-secondary btn-result" (click)="showSwapPlayersModal()"
+      ngbTooltip="Ajuste manual do árbitro: troca um jogador desta mesa com um jogador de outra mesa (ou com quem está de bye). Só para mesas ainda sem resultado." placement="bottom" container="body">Trocar jogador</button>
+    }
+  </span>
+}
 
 <table class="table table-striped text-center">
   <thead>

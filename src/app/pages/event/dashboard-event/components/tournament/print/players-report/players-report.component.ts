@@ -1,10 +1,12 @@
-import { Component, ElementRef, Input, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, Input, OnInit, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import {jsPDF} from 'jspdf';
 
 @Component({
-  selector: 'app-players-report',
-  templateUrl: './players-report.component.html',
-  styleUrls: ['./players-report.component.scss']
+    selector: 'app-players-report',
+    templateUrl: './players-report.component.html',
+    styleUrls: ['./players-report.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class PlayersReportComponent implements OnInit {
 

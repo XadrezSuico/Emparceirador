@@ -1,14 +1,16 @@
 import { Router } from '@angular/router';
 import { XadrezSuicoFile } from './../../../_interfaces/_file/xs-file';
-import { Component, NgZone, OnInit } from '@angular/core';
+import { Component, NgZone, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ElectronService } from '../../../core/services';
 
 import Swal from "sweetalert2";
 
 @Component({
-  selector: 'app-list-events',
-  templateUrl: './list-events.component.html',
-  styleUrls: ['./list-events.component.scss']
+    selector: 'app-list-events',
+    templateUrl: './list-events.component.html',
+    styleUrls: ['./list-events.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class ListEventsComponent implements OnInit {
 

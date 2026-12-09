@@ -1,5 +1,5 @@
 import { Ordering } from './../../../../../../_interfaces/_enums/_ordering';
-import { Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { ElectronService } from '../../../../../../core/services';
 import { Category } from '../../../../../../_interfaces/category';
@@ -10,9 +10,11 @@ import {jsPDF} from 'jspdf';
 import { faCheck, faTimes } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
-  selector: 'app-players-tournament',
-  templateUrl: './players-tournament.component.html',
-  styleUrls: ['./players-tournament.component.scss']
+    selector: 'app-players-tournament',
+    templateUrl: './players-tournament.component.html',
+    styleUrls: ['./players-tournament.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class PlayersTournamentComponent implements OnInit {
 

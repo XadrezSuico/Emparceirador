@@ -2,7 +2,9 @@
   <label id="category_index_selected">Categoria:</label>
   <div class="input-group mb-3">
     <select name="category_index_selected" id="category_index_selected" class="form-select" [(ngModel)]="category_index_selected" (change)="onCategoryChange()">
-      <option *ngFor="let category of categories; let i = index" value="{{i}}">{{category.name}}</option>
+      @for (category of categories; track category; let i = $index) {
+        <option value="{{i}}">{{category.name}}</option>
+      }
     </select>
     <button class="btn btn-primary" type="button" (click)="printReport()">Imprimir Relatório</button>
   </div>
@@ -16,24 +18,38 @@
       <th>Cidade</th>
       <th>Clube</th>
       <th>Pts</th>
-      <th *ngFor="let tiebreak of tiebreaks; let i = index">Des{{i+1}}</th>
+      @for (tiebreak of tiebreaks; track tiebreak; let i = $index) {
+        <th>Des{{i+1}}</th>
+      }
     </tr>
   </thead>
   <tbody>
-    <tr *ngFor="let standing of standings">
-      <td *ngIf="!(category_index_selected > 0)">{{standing.place}}</td>
-      <td *ngIf="category_index_selected > 0">{{standing.category_place}}</td>
-      <td>{{standing.player.name}}</td>
-      <td>{{(standing.category) ? standing.category.name : "-"}}</td>
-      <td>{{(standing.player.city) ? standing.player.city.name : "-"}}</td>
-      <td>{{(standing.player.club) ? standing.player.club.name : "-"}}</td>
-      <td>{{standing.points}}</td>
-      <td *ngFor="let tiebreak of standing.tiebreaks">{{tiebreak.value}}</td>
-    </tr>
+    @for (standing of standings; track standing) {
+      <tr>
+        @if (!(category_index_selected > 0)) {
+          <td>{{standing.place}}</td>
+        }
+        @if (category_index_selected > 0) {
+          <td>{{standing.category_place}}</td>
+        }
+        <td>{{standing.player.name}}</td>
+        <td>{{(standing.category) ? standing.category.name : "-"}}</td>
+        <td>{{(standing.player.city) ? standing.player.city.name : "-"}}</td>
+        <td>{{(standing.player.club) ? standing.player.club.name : "-"}}</td>
+        <td>{{standing.points}}</td>
+        @for (tiebreak of standing.tiebreaks; track tiebreak) {
+          <td>{{tiebreak.value}}</td>
+        }
+      </tr>
+    }
   </tbody>
 </table>
 <hr>
-<strong>Desempates:</strong>
-<ol>
-  <li *ngFor="let tiebreak of tiebreaks; let i = index">Des{{i+1}} - {{tiebreak.name}}<span *ngIf="tiebreak.description">: <small class="text-muted">{{tiebreak.description}}</small></span></li>
-</ol>
+  <strong>Desempates:</strong>
+  <ol>
+    @for (tiebreak of tiebreaks; track tiebreak; let i = $index) {
+      <li>Des{{i+1}} - {{tiebreak.name}}@if (tiebreak.description) {
+        <span>: <small class="text-muted">{{tiebreak.description}}</small></span>
+      }</li>
+    }
+  </ol>

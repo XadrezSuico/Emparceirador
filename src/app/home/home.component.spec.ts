@@ -2,7 +2,7 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 
 import { HomeComponent } from './home.component';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe, provideTranslateService } from '@ngx-translate/core';
 import { RouterTestingModule } from '@angular/router/testing';
 import { ELECTRON_SERVICE_MOCK_PROVIDER } from '../testing/electron-service.mock';
 
@@ -12,10 +12,10 @@ describe('HomeComponent', () => {
 
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
-      providers: [ELECTRON_SERVICE_MOCK_PROVIDER],
+      providers: [ELECTRON_SERVICE_MOCK_PROVIDER, provideTranslateService()],
       declarations: [HomeComponent],
       schemas: [NO_ERRORS_SCHEMA],
-      imports: [TranslateModule.forRoot(), RouterTestingModule]
+      imports: [TranslatePipe, RouterTestingModule]
     }).compileComponents();
 
     fixture = TestBed.createComponent(HomeComponent);

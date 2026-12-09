@@ -1,5 +1,5 @@
 /* tslint:disable:no-unused-variable */
-import { async, ComponentFixture, TestBed } from '@angular/core/testing';
+import { waitForAsync, ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { DebugElement, NO_ERRORS_SCHEMA } from '@angular/core';
 
@@ -10,7 +10,7 @@ describe('ListEventsComponent', () => {
   let component: ListEventsComponent;
   let fixture: ComponentFixture<ListEventsComponent>;
 
-  beforeEach(async(() => {
+  beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
       providers: [ELECTRON_SERVICE_MOCK_PROVIDER],
       declarations: [ ListEventsComponent ],

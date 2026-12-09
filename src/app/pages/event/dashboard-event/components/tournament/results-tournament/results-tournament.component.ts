@@ -1,14 +1,16 @@
 import { Category } from './../../../../../../_interfaces/category';
 import { Tournament } from './../../../../../../_interfaces/tournament';
-import { Component, Input, OnInit, OnChanges, SimpleChanges, EventEmitter, Output } from '@angular/core';
+import { Component, Input, OnInit, OnChanges, SimpleChanges, EventEmitter, Output, ChangeDetectionStrategy } from '@angular/core';
 import { ElectronService } from '../../../../../../../app/core/services';
 
 import Swal from 'sweetalert2';
 
 @Component({
-  selector: 'app-results-tournament',
-  templateUrl: './results-tournament.component.html',
-  styleUrls: ['./results-tournament.component.scss']
+    selector: 'app-results-tournament',
+    templateUrl: './results-tournament.component.html',
+    styleUrls: ['./results-tournament.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class ResultsTournamentComponent implements OnInit, OnChanges {
 

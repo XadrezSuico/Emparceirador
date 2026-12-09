@@ -1,11 +1,13 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ElectronService } from '../../../core/services';
 
 @Component({
-  selector: 'app-list-pairings',
-  templateUrl: './list-pairings.component.html',
-  styleUrls: ['./list-pairings.component.scss']
+    selector: 'app-list-pairings',
+    templateUrl: './list-pairings.component.html',
+    styleUrls: ['./list-pairings.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class ListPairingsComponent implements OnInit {
 

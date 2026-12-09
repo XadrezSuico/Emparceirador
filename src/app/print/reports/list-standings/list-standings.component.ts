@@ -1,11 +1,13 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ElectronService } from '../../../core/services';
 
 @Component({
-  selector: 'app-list-standings',
-  templateUrl: './list-standings.component.html',
-  styleUrls: ['./list-standings.component.scss']
+    selector: 'app-list-standings',
+    templateUrl: './list-standings.component.html',
+    styleUrls: ['./list-standings.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class ListStandingsComponent implements OnInit {
 

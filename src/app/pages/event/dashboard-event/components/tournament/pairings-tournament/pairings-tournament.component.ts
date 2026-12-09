@@ -1,5 +1,5 @@
 import { Tournament } from './../../../../../../_interfaces/tournament';
-import { ChangeDetectorRef, Component, EventEmitter, HostListener, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, HostListener, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges, ChangeDetectionStrategy } from '@angular/core';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { Observable, Subscription, throwIfEmpty } from 'rxjs';
 import { ElectronService } from '../../../../../../core/services';
@@ -10,9 +10,11 @@ import { TournamentType } from '../../../../../../_interfaces/_enums/_tournament
 import { faCheck, faTimes } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
-  selector: 'app-pairings-tournament',
-  templateUrl: './pairings-tournament.component.html',
-  styleUrls: ['./pairings-tournament.component.scss']
+    selector: 'app-pairings-tournament',
+    templateUrl: './pairings-tournament.component.html',
+    styleUrls: ['./pairings-tournament.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges {
 

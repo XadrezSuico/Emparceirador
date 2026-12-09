@@ -1,13 +1,15 @@
 import { Ordering } from './../../../_interfaces/_enums/_ordering';
 import { Tournament } from './../../../_interfaces/tournament';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ElectronService } from '../../../core/services';
 
 @Component({
-  selector: 'app-list-players',
-  templateUrl: './list-players.component.html',
-  styleUrls: ['./list-players.component.scss']
+    selector: 'app-list-players',
+    templateUrl: './list-players.component.html',
+    styleUrls: ['./list-players.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class ListPlayersComponent implements OnInit {
 

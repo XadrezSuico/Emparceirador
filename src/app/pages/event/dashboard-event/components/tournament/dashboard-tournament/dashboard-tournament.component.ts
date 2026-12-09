@@ -2,7 +2,7 @@ import { CategoriesTournamentComponent } from './../categories-tournament/catego
 import { PlayersTournamentComponent } from './../players-tournament/players-tournament.component';
 import { PairingsTournamentComponent } from './../pairings-tournament/pairings-tournament.component';
 import { Ordering } from './../../../../../../_interfaces/_enums/_ordering';
-import { Component, EventEmitter, Input, OnInit, Output, ViewChild } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { faArrowAltCircleDown, faArrowAltCircleUp, faEdit, faListAlt, faTimesCircle } from '@fortawesome/free-regular-svg-icons';
 import { faChessBoard, faMedal, faUsers, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
 import { ElectronService } from '../../../../../../core/services';
@@ -14,9 +14,11 @@ import { Tiebreak } from '../../../../../../_interfaces/_enums/_tiebreak';
 import Swal from 'sweetalert2';
 
 @Component({
-  selector: 'app-dashboard-tournament',
-  templateUrl: './dashboard-tournament.component.html',
-  styleUrls: ['./dashboard-tournament.component.scss']
+    selector: 'app-dashboard-tournament',
+    templateUrl: './dashboard-tournament.component.html',
+    styleUrls: ['./dashboard-tournament.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class DashboardTournamentComponent implements OnInit {
   players_icon = faUsers;

@@ -1,8 +1,8 @@
 import { BrowserContext, ElectronApplication, Page, _electron as electron } from 'playwright';
 import { test, expect } from '@playwright/test';
-const PATH = require('path');
-const FS = require('fs');
-const OS = require('os');
+import * as PATH from 'path';
+import * as FS from 'fs';
+import * as OS from 'os';
 
 test.describe('Check Home Page', async () => {
   let app: ElectronApplication;

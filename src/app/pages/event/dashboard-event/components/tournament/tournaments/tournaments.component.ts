@@ -1,12 +1,14 @@
-import { Component, Input, OnInit, AfterViewInit, Output, EventEmitter } from '@angular/core';
+import { Component, Input, OnInit, AfterViewInit, Output, EventEmitter, ChangeDetectionStrategy } from '@angular/core';
 import { faChess, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
 import { ElectronService } from '../../../../../../core/services';
 import { Tournament } from '../../../../../../_interfaces/tournament';
 
 @Component({
-  selector: 'app-tournaments',
-  templateUrl: './tournaments.component.html',
-  styleUrls: ['./tournaments.component.scss']
+    selector: 'app-tournaments',
+    templateUrl: './tournaments.component.html',
+    styleUrls: ['./tournaments.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class TournamentsComponent implements OnInit, AfterViewInit {
   tournament_icon = faChess;

@@ -1,15 +1,17 @@
 import { XadrezSuicoFile } from './../../../_interfaces/_file/xs-file';
 import { XadrezSuicoFileFactory } from './../../../_factory/xs-file.factory';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ElectronService } from '../../../core/services';
 import { Router } from '@angular/router';
 
 import Swal from 'sweetalert2';
 
 @Component({
-  selector: 'app-new-event',
-  templateUrl: './new-event.component.html',
-  styleUrls: ['./new-event.component.scss']
+    selector: 'app-new-event',
+    templateUrl: './new-event.component.html',
+    styleUrls: ['./new-event.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class NewEventComponent implements OnInit {
 

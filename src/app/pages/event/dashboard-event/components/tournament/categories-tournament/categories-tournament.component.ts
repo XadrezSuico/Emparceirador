@@ -1,4 +1,4 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { ElectronService } from '../../../../../../core/services';
 import { Category } from '../../../../../../_interfaces/category';
@@ -6,9 +6,11 @@ import { Category } from '../../../../../../_interfaces/category';
 import Swal from 'sweetalert2';
 
 @Component({
-  selector: 'app-categories-tournament',
-  templateUrl: './categories-tournament.component.html',
-  styleUrls: ['./categories-tournament.component.scss']
+    selector: 'app-categories-tournament',
+    templateUrl: './categories-tournament.component.html',
+    styleUrls: ['./categories-tournament.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class CategoriesTournamentComponent implements OnInit {
 

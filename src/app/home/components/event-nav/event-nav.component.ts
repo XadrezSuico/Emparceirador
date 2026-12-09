@@ -1,13 +1,15 @@
-import { Component, EventEmitter, NgZone, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, NgZone, OnInit, Output, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { faFolderOpen, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
 import { ElectronService } from '../../../core/services';
 import Swal from 'sweetalert2';
 
 @Component({
-  selector: 'app-event-nav',
-  templateUrl: './event-nav.component.html',
-  styleUrls: ['./event-nav.component.scss']
+    selector: 'app-event-nav',
+    templateUrl: './event-nav.component.html',
+    styleUrls: ['./event-nav.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class EventNavComponent implements OnInit {
 

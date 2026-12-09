@@ -1,6 +1,8 @@
-<div class="requesting-overlay" *ngIf="is_requesting">
-  <fa-icon [icon]="faSyncAlt" [spin]="true" size="5x"></fa-icon>
-</div>
+@if (is_requesting) {
+  <div class="requesting-overlay">
+    <fa-icon [icon]="faSyncAlt" animation="spin" size="5x"></fa-icon>
+  </div>
+}
 <ng-template #eventForm let-modal>
   <div class="modal-header">
     <h4 class="modal-title" id="modal-basic-title">Editar Evento</h4>
@@ -47,28 +49,32 @@
           Editar Evento (#{{event_uuid}})
         </div>
         <div class="card-body">
-          <div *ngIf="event">
-            <p>Nome:</p>
-            <h4>{{event.name}}</h4>
-            <p>Local:</p>
-            <h4>{{event.place}}</h4>
-            <p>Período:</p>
-            <h4>{{event.date_start}} - {{event.date_finish}}</h4>
-            <p>Controle de Tempo:</p>
-            <h4>{{getTimeControl()}}</h4>
-            <button type="button" (click)="edit(eventForm)" class="btn btn-success">Editar</button>
-          </div>
+          @if (event) {
+            <div>
+              <p>Nome:</p>
+              <h4>{{event.name}}</h4>
+              <p>Local:</p>
+              <h4>{{event.place}}</h4>
+              <p>Período:</p>
+              <h4>{{event.date_start}} - {{event.date_finish}}</h4>
+              <p>Controle de Tempo:</p>
+              <h4>{{getTimeControl()}}</h4>
+              <button type="button" (click)="edit(eventForm)" class="btn btn-success">Editar</button>
+            </div>
+          }
         </div>
-      </div><div class="card mt-1" *ngIf="event">
+      </div>@if (event) {
+      <div class="card mt-1">
         <div class="card-header">
           Administrar Torneios
         </div>
         <div class="card-body">
           <app-tournaments
             [event_uuid]="event_uuid"
-            (is_requesting_emmiter)="requestingChange($event)"></app-tournaments>
+          (is_requesting_emmiter)="requestingChange($event)"></app-tournaments>
         </div>
       </div>
-    </div>
+    }
   </div>
+</div>
 </div>

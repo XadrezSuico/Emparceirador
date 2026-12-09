@@ -1,14 +1,16 @@
 import { Tournament } from './../../../_interfaces/tournament';
-import { AfterViewInit, Component, OnInit } from '@angular/core';
+import { AfterViewInit, Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ElectronService } from '../../../core/services';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { faSyncAlt } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
-  selector: 'app-dashboard-event',
-  templateUrl: './dashboard-event.component.html',
-  styleUrls: ['./dashboard-event.component.scss']
+    selector: 'app-dashboard-event',
+    templateUrl: './dashboard-event.component.html',
+    styleUrls: ['./dashboard-event.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class DashboardEventComponent implements OnInit, AfterViewInit {
 

@@ -14,6 +14,8 @@ const Categories = require('../models/category.model');
 
 const RoundsController = require("./round.controller");
 const TournamentsController = require("./tournament.controller");
+const PairingsController = require("./pairing.controller");
+const crosstableHelper = require("../helpers/crosstable.helper");
 
 let pdf_func;
 
@@ -33,6 +35,8 @@ module.exports.setEvents = (ipcMain, generateAndOpenPdf) => {
   ipcMain.handle('controller.standings.removeByRound', removeByRound)
 
   ipcMain.handle('controller.standings.generateReport', generateReport)
+  ipcMain.handle('controller.standings.crosstable', crosstable)
+  ipcMain.handle('controller.standings.generateCrosstableReport', generateCrosstableReport)
 }
 
 module.exports.create = create;
@@ -402,3 +406,29 @@ async function generateReport(e, tournament_uuid, round_number, category_uuid) {
   }
   return { ok: 0, error: 1, message: "Erro ainda desconhecido" };
 }
+
+// Tabela cruzada até a rodada informada (ver helpers/crosstable.helper.js).
+async function crosstable(e, tournament_uuid, round_number) {
+  const tournament_request = await TournamentsController.get(null, tournament_uuid);
+  if (!tournament_request || tournament_request.ok !== 1) return { ok: 0, error: 1, message: "Torneio não encontrado." };
+  const standings_request = await listFromRoundNumber(null, tournament_uuid, Number(round_number));
+  if (!standings_request || standings_request.ok !== 1) return { ok: 0, error: 1, message: "Classificação da rodada não encontrada." };
+  const pairings_request = await PairingsController.listForTiebreaks(tournament_uuid, Number(round_number));
+  if (!pairings_request || pairings_request.ok !== 1) return pairings_request;
+  const table = crosstableHelper.build({
+    tournament_type: tournament_request.tournament.tournament_type,
+    standings: standings_request.standings,
+    pairings: pairings_request.pairings,
+    round_count: Number(round_number),
+  });
+  return { ok: 1, error: 0, crosstable: table };
+}
+
+async function generateCrosstableReport(e, tournament_uuid, round_number) {
+  const round_request = await RoundsController.getByNumber(null, tournament_uuid, round_number);
+  if (!round_request || round_request.ok !== 1) return round_request;
+  await pdf_func("print/tournament/".concat(tournament_uuid).concat("/crosstable/").concat(round_request.round.uuid));
+  return { ok: 1, error: 0 };
+}
+
+module.exports.crosstable = crosstable;

@@ -1,3 +1,4 @@
+import { CrosstableComponent } from '../print/reports/crosstable/crosstable.component';
 import { ListStandingsComponent } from './../print/reports/list-standings/list-standings.component';
 import { ListPairingsComponent } from './../print/reports/list-pairings/list-pairings.component';
 import { PlayersReportComponent } from './../pages/event/dashboard-event/components/tournament/print/players-report/players-report.component';
@@ -39,7 +40,8 @@ import { ListPlayersComponent } from '../print/reports/list-players/list-players
     PrintLayoutComponent,
     ListPlayersComponent,
     ListPairingsComponent,
-    ListStandingsComponent
+    ListStandingsComponent,
+    CrosstableComponent
   ],
   imports: [CommonModule, SharedModule, DetailRoutingModule,FontAwesomeModule,NgxMaskDirective,NgbModule]
 })

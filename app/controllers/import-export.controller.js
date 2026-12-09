@@ -1,4 +1,4 @@
-const { dialog, BrowserWindow, ipcMain } = require('electron')
+const { dialog, BrowserWindow } = require('electron')
 const crypto = require('crypto')
 const fs = require('fs')
 const { afterCommit, withTransaction } = require('../db/transaction');
@@ -36,15 +36,36 @@ function test(){
 
 }
 
+// Janela que fez o pedido. Responder à "janela em foco" falhava quando nenhuma
+// estava em foco (por exemplo, se o usuário trocou de programa enquanto a
+// janela de arquivo estava aberta): getFocusedWindow() devolve null.
+function requestWindow(event) {
+  if (event && event.sender) {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) return win;
+  }
+  return BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows().find(w => w.isVisible()) || null;
+}
+
+function notify(event, channel, payload) {
+  const win = requestWindow(event);
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function dialogArgs(event, options) {
+  const win = requestWindow(event);
+  return win ? [win, options] : [options];
+}
+
 async function open_file_dialog(event,data) {
-  let open_request = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), {
+  let open_request = await dialog.showOpenDialog(...dialogArgs(event, {
     filters: [{ name: "Arquivo do XadrezSuíço Emparceirador", extensions: ["xadrezsuico-json"] }],
     properties: ['openFile']
-  });
+  }));
 
   if (!open_request.canceled) {
 
-    await import_event(null, open_request.filePaths[0],data);
+    await import_event(event, open_request.filePaths[0],data);
   }
 
 }
@@ -135,36 +156,19 @@ async function import_event(e, file_path, data) {
             });
 
             if (import_result.ok === 1){
-              if (ipcMain.webContents) {
-                ipcMain.webContents.send("controllers.events.imported", {uuid:import_result.uuid});
-              } else {
-                BrowserWindow.getFocusedWindow().webContents.send("controllers.events.imported", { uuid: import_result.uuid });
-              }
+              notify(e, "controllers.events.imported", { uuid: import_result.uuid });
             }
           }else{
             let data_confirmed = data_request;
             data_confirmed.is_replace_confirmed = true;
 
 
-            if (ipcMain.webContents) {
-              ipcMain.webContents.send(
-                "controllers.events.import.confirm",
+            notify(e, "controllers.events.import.confirm",
                 {
                   file_path: file_path,
                   message: "O evento parece já estar cadastrado no sistema. Deseja sobreescrever os dados do arquivo no XadrezSuíço Emparceirador?",
                   confirmed: data_confirmed
-                }
-              );
-            } else {
-              BrowserWindow.getFocusedWindow().webContents.send(
-                "controllers.events.import.confirm",
-                {
-                  file_path: file_path,
-                  message: "O evento parece já estar cadastrado no sistema. Deseja sobreescrever os dados do arquivo no XadrezSuíço Emparceirador?",
-                  confirmed: data_confirmed
-                }
-              );
-            }
+                });
           }
 
         }else{
@@ -172,25 +176,12 @@ async function import_event(e, file_path, data) {
           let data_confirmed = data_request;
           data_confirmed.is_hash_confirmed = true;
 
-          if (ipcMain.webContents) {
-            ipcMain.webContents.send(
-              "controllers.events.import.confirm",
-              {
-                file_path:file_path,
-                message: "O arquivo parece ter sido alterado. Deseja importá-lo mesmo assim?",
-                confirmed: data_confirmed
-              }
-            );
-          } else {
-            BrowserWindow.getFocusedWindow().webContents.send(
-              "controllers.events.import.confirm",
+          notify(e, "controllers.events.import.confirm",
               {
                 file_path: file_path,
                 message: "O arquivo parece ter sido alterado. Deseja importá-lo mesmo assim?",
                 confirmed: data_confirmed
-              }
-            );
-          }
+              });
 
         }
       });
@@ -281,18 +272,14 @@ async function export_event(event_uuid){
 }
 
 async function save_file_dialog(event, renderer_event = null) {
-  let save_request = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow(), {
+  let save_request = await dialog.showSaveDialog(...dialogArgs(event, {
     filters:[{name:"Arquivo do XadrezSuíço Emparceirador",extensions:["xadrezsuico-json"]}],
     properties: ['createDirectory']
-  });
+  }));
 
   if(!save_request.canceled){
     if (renderer_event){
-      if (ipcMain.webContents){
-        ipcMain.webContents.send(renderer_event, save_request.filePath);
-      }else{
-        BrowserWindow.getFocusedWindow().webContents.send(renderer_event, save_request.filePath);
-      }
+      notify(event, renderer_event, save_request.filePath);
     }
   }
 }

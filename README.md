@@ -54,10 +54,11 @@ Outros comandos:
 | `npm run lint` | Verifica o código da interface (ESLint). |
 | `npm test` | Testes da interface (Karma, dentro do Electron). |
 | `cd app && npm test` | Testes do backend: emparceiramento, desempates, transações etc. Ver [app/tests/README.md](app/tests/README.md). |
+| `npm run e2e` | Compila a interface e roda os testes de ponta a ponta (Playwright) no programa de verdade: cria um evento, um torneio suíço com 5 jogadores, emparceira e lança 2 rodadas, confere byes, classificação, PDF e o arquivo exportado, e importa esse arquivo num perfil novo. Usa uma pasta de dados temporária. |
 
 O banco de dados (`database.sqlite`) fica na pasta de dados do usuário do programa; no Windows, em `%APPDATA%\xadrezsuico-emparceirador\`. As colunas novas são criadas sozinhas na primeira abertura (`app/db/migrations.js`). Para testar sem mexer nos seus dados, abra o Electron com outra pasta de dados, por exemplo `npm run electron:local -- --user-data-dir=C:\temp\xadrez-teste`.
 
-A comunicação entre a interface e o processo principal usa o _ipcMain_/_ipcRenderer_ do Electron ([documentação](https://www.electronjs.org/docs/latest/tutorial/ipc)).
+A interface roda isolada do Node (`contextIsolation`, `sandbox`). Ela fala com o processo principal só pelo `app/preload.ts`, que libera os canais do programa: `controller.*` para chamadas, `controllers.*` para avisos e `set-title` ([documentação do IPC do Electron](https://www.electronjs.org/docs/latest/tutorial/ipc)).
 
 #### Ideia básica de funcionamento do software
 O XadrezSuíço Emparceirador quando executado possui um banco de dados `sqlite` que é salvo dentro da pasta de dados do usuário do software. Neste banco de dados é onde fica armazenado os dados do software. 

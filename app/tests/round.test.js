@@ -139,3 +139,22 @@ test('Schüring: falha numa rodada desfaz todas; depois gera todas as rodadas', 
   assert.equal(r.ok, 1, r.message);
   assert.equal(await Rounds.count({ where: { tournamentUuid: T } }), 5);
 });
+
+test('empatados em pontos e em todos os desempates dividem a colocação', async () => {
+  const T = await createTournament(c, event.uuid, { rounds_number: 3, tiebreaks: ['XZT_002'] });
+  await createPlayers(T, 4);
+  const g = await c.rounds.generateRound(null, T);
+  assert.equal(g.ok, 1, g.message);
+  const list = await c.pairings.listFromRound(null, g.data.uuid);
+  // Mesa 1 termina empatada; na mesa 2 as Brancas vencem.
+  for (const p of list.pairings) {
+    const [a, b] = (p.number === 1) ? [0.5, 0.5] : [1, 0];
+    await c.pairings.update(null, { ...p, player_a_result: a, player_b_result: b, player_a_wo: false, player_b_wo: false, have_result: true }, true);
+  }
+  assert.equal((await c.rounds.updateStandings(null, g.data.uuid)).ok, 1);
+  const st = await c.standings.listFromRoundNumber(null, T, 1);
+  const places = st.standings.map((s) => [s.points, s.place, s.category_place]).sort((x, y) => x[1] - y[1]);
+  // Buchholz depois da 1ª rodada: vencedor 0, empatados 0,5 cada, perdedor 1.
+  assert.deepEqual(places.map((x) => x[1]), [1, 2, 2, 4]);
+  assert.deepEqual(places.map((x) => x[2]), [1, 2, 2, 4]);
+});

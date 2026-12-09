@@ -1282,13 +1282,7 @@ async function generateStandingTiebreaks(e, tournament, round) {
 async function orderPlayersTournament(e, tournament, round) {
   let standings_request = await StandingsController.listFromRound(null,tournament.uuid,round.uuid);
   if(standings_request.ok === 1){
-    let standings = standings_request.standings;
-    standings.sort(sortFunction);
-    let place = 1;
-    for(let standing of standings){
-      standing.place = place++;
-      await StandingsController.update(null,standing);
-    }
+    await assignPlaces(standings_request.standings, "place");
   }
 
 }
@@ -1296,14 +1290,22 @@ async function orderPlayersCategories(e, tournament, round) {
   for (let category of tournament.categories){
     let standings_request = await StandingsController.listFromCategory(null, tournament.uuid, category.uuid, round.uuid);
     if (standings_request.ok === 1) {
-      let standings = standings_request.standings;
-      standings.sort(sortFunction);
-      let place = 1;
-      for (let standing of standings) {
-        standing.category_place = place++;
-        await StandingsController.update(null, standing);
-      }
+      await assignPlaces(standings_request.standings, "category_place");
     }
+  }
+}
+
+// Ordena e grava a colocação. Quem tem a mesma pontuação e os mesmos valores
+// em todos os desempates divide a colocação (ex.: 1, 2, 2, 4): antes cada um
+// recebia um número diferente, como se os desempates os tivessem separado.
+// Entre os empatados, a lista segue o número inicial.
+async function assignPlaces(standings, field) {
+  let startNumber = (standing) => Number(standing.player && standing.player.start_number) || Infinity;
+  standings.sort((a, b) => sortFunction(a, b) || (startNumber(a) - startNumber(b)));
+  for (let i = 0; i < standings.length; i++) {
+    let standing = standings[i];
+    standing[field] = (i > 0 && sortFunction(standings[i - 1], standing) === 0) ? standings[i - 1][field] : i + 1;
+    await StandingsController.update(null, standing);
   }
 }
 

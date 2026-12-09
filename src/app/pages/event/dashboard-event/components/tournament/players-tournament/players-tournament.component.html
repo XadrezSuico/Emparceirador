@@ -209,7 +209,8 @@
 
 
   <button class="btn btn-outline-primary btn-functions" (click)="new_player(playerForm)">Novo Jogador</button>
-  <button class="btn btn-outline-primary btn-functions" (click)="reorderPlayers()">Reordenar Jogadores</button>
+  <button class="btn btn-outline-primary btn-functions" (click)="reorderPlayers()" [disabled]="!canReorder()"
+    [title]="canReorder() ? 'Numera os jogadores pela ordenação do torneio. Também é feito sozinho ao emparceirar a 1ª rodada.' : 'Depois da 1ª rodada os números iniciais não mudam mais.'">Reordenar Jogadores</button>
   <button class="btn btn-outline-primary btn-functions" (click)="printReport()">Imprimir Lista</button>
 
   <div #printDiv>

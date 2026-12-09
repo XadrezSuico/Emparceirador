@@ -264,6 +264,11 @@ export class PlayersTournamentComponent implements OnInit {
     }
   }
 
+  // Os números iniciais só podem ser refeitos antes da 1ª rodada.
+  canReorder(): boolean {
+    return (Number(this.last_round_number) || 0) === 0;
+  }
+
   // "Retirar" só faz sentido no suíço, depois da 1ª rodada e enquanto houver
   // rodadas a emparceirar.
   canWithdraw(): boolean {
@@ -376,6 +381,13 @@ export class PlayersTournamentComponent implements OnInit {
         position: 'top-right',
         timer: 3000,
         timerProgressBar: true,
+      });
+    }else{
+      Swal.fire({
+        title: 'Erro!',
+        text: (retorno && retorno.message) ? retorno.message : 'Não foi possível reordenar os jogadores.',
+        icon: 'error',
+        confirmButtonText: 'Fechar'
       });
     }
   }

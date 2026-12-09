@@ -10,6 +10,7 @@ const Tournaments = require('../models/tournament.model');
 const Categories = require('../models/category.model');
 const Standings = require('../models/standing.model');
 const Pairings = require('../models/pairing.model');
+const Rounds = require('../models/round.model');
 const { Op } = require('sequelize');
 
 const CategoriesController = require('../controllers/category.controller');
@@ -641,26 +642,29 @@ async function reorderPlayersSteps(e,tournament_uuid) {
     if(retorno_tournament.ok === 1){
       let tournament = retorno_tournament.tournament;
 
-      let retorno_players = await listFromTournament(e,tournament_uuid);
-
-      if(retorno_players.ok === 1){
-        // Atualiza apenas o número inicial (sem passar pela validação completa
-        // de update, que recusaria torneios antigos com nomes repetidos) e
-        // espera cada gravação: antes as atualizações rodavam em paralelo, sem await.
-        await Players.update({ start_number: 0 }, { where: { tournamentUuid: tournament_uuid } });
-
-        let retorno_players_to_order = await listFromTournament(e,tournament_uuid,tournament.ordering_sequence);
-
-        if(retorno_players_to_order.ok !== 1){
-          return { ok: 0, error: 1, message: "Não foi possível ordenar os jogadores." };
-        }
-        let i = 1;
-        for(let player of retorno_players_to_order.players){
-          await Players.update({ start_number: i++ }, { where: { uuid: player.uuid } });
-        }
-        ipcMain.emit("controller.tournaments.need_export", tournament_uuid);
+      // Os números iniciais definem o emparceiramento (cabeças de chave): depois
+      // da 1ª rodada não mudam mais. Quem se inscreve depois recebe o próximo número.
+      let paired_rounds = await Rounds.count({ where: { tournamentUuid: tournament_uuid } });
+      if (paired_rounds > 0) {
+        return { ok: 0, error: 1, message: "O torneio já tem rodada emparceirada: os números iniciais não podem mais ser reordenados, porque o emparceiramento das próximas rodadas depende deles. Jogadores inscritos depois recebem o próximo número." };
       }
 
+      // Ordem configurada no torneio; nos empates (ex.: mesmo rating), ordem
+      // alfabética e depois a de inscrição, para o resultado ser sempre o mesmo.
+      // Antes os números eram zerados antes de ordenar: com a ordenação
+      // "Número inicial" todos ficavam empatados e a ordem saía ao acaso.
+      let orders = (tournament.ordering_sequence || []).map((ordering) => orderingHelper.orderingSqlField(ordering)).filter(Boolean);
+      orders.push(["name", "ASC"], ["createdAt", "ASC"]);
+      let players = await Players.findAll({ where: { tournamentUuid: tournament_uuid }, order: orders });
+
+      // Atualiza apenas o número inicial (sem passar pela validação completa
+      // de update, que recusaria torneios antigos com nomes repetidos) e
+      // espera cada gravação.
+      let i = 1;
+      for(let player of players){
+        await Players.update({ start_number: i++ }, { where: { uuid: player.uuid } });
+      }
+      ipcMain.emit("controller.tournaments.need_export", tournament_uuid);
 
       return {ok:1,error:0};
     }

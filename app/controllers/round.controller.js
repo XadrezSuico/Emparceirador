@@ -320,6 +320,19 @@ async function generateRound(e,tournament_uuid){
     // Rodada, emparceiramentos e classificação são gravados juntos: se algo
     // falhar no meio, nada fica gravado (no Schüring, nenhuma das rodadas).
     let generated = await withTransaction(async () => {
+      // 1ª rodada: os números iniciais (cabeças de chave) passam a seguir a
+      // ordenação do torneio (ex.: rating). Antes ficavam na ordem de inscrição
+      // se o árbitro não clicasse em "Reordenar Jogadores".
+      let first_round_check = await getRoundsCount(null, tournament_uuid);
+      if (!first_round_check || first_round_check.ok !== 1) {
+        return { ok: 0, error: 1, message: "Não foi possível verificar as rodadas do torneio." };
+      }
+      if (first_round_check.count === 0) {
+        let reorder = await PlayersController.reorderPlayers(null, tournament_uuid);
+        if (!reorder || reorder.ok !== 1) {
+          return { ok: 0, error: 1, message: (reorder && reorder.message) ? reorder.message : "Não foi possível ordenar os jogadores antes da 1ª rodada." };
+        }
+      }
       let result = (tournament.tournament_type === "SWISS")
         ? await generateRoundSwiss(tournament)
         : await generateSchuringTournament(tournament);

@@ -231,3 +231,42 @@ test('"Retirar" é recusado quando não há rodadas a emparceirar e fora do suí
   assert.match(r.message, /não há rodadas/);
   assert.equal((await c.players.withdraw(null, 'nao-existe')).ok, 0);
 });
+
+test('emparceirar a 1ª rodada numera os jogadores pela ordenação do torneio (rating)', async () => {
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { rounds_number: 3, ordering_sequence: ['FIDE_RATING', 'ALPHABETICAL'] });
+  const cat = await defaultCategory(c, t);
+  // Inscritos do mais fraco para o mais forte: sem a ordenação, o mais fraco seria o nº 1.
+  for (const [name, rating] of [['Ana', 1000], ['Bia', 1200], ['Caio', 1400], ['Davi', 1600]]) {
+    assert.equal((await c.players.create(null, t, { name, category_uuid: cat, fide_rating: rating })).ok, 1);
+  }
+  const g = await c.rounds.generateRound(null, t);
+  assert.equal(g.ok, 1, g.message);
+  const players = (await c.players.listFromTournament(null, t)).players;
+  const by_number = players.sort((a, b) => a.start_number - b.start_number).map((p) => p.name);
+  assert.deepEqual(by_number, ['Davi', 'Caio', 'Bia', 'Ana']);
+});
+
+test('depois da 1ª rodada os números iniciais não podem ser reordenados', async () => {
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { rounds_number: 3 });
+  const cat = await defaultCategory(c, t);
+  for (const name of ['A', 'B', 'C', 'D']) await c.players.create(null, t, { name, category_uuid: cat });
+  assert.equal((await c.rounds.generateRound(null, t)).ok, 1);
+  const before = (await c.players.listFromTournament(null, t)).players.map((p) => [p.name, p.start_number]);
+  const r = await c.players.reorderPlayers(null, t);
+  assert.notEqual(r && r.ok, 1);
+  assert.match(r.message, /não podem mais ser reordenados/);
+  const after = (await c.players.listFromTournament(null, t)).players.map((p) => [p.name, p.start_number]);
+  assert.deepEqual(after, before);
+});
+
+test('reordenar com a ordenação "Número inicial" mantém a ordem atual', async () => {
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { ordering_sequence: ['START_NUMBER'] });
+  const cat = await defaultCategory(c, t);
+  for (const name of ['Zeca', 'Ana', 'Mia']) await c.players.create(null, t, { name, category_uuid: cat });
+  assert.equal((await c.players.reorderPlayers(null, t)).ok, 1);
+  const players = (await c.players.listFromTournament(null, t)).players.sort((a, b) => a.start_number - b.start_number);
+  assert.deepEqual(players.map((p) => p.name), ['Zeca', 'Ana', 'Mia']);
+});

@@ -3,7 +3,10 @@ module.exports.tiebreaks = () => {
     {
       id: "XZT_001",
       name: "Confronto Direto",
-      description: "Caso os enxadristas empatados tenham jogado entre si, será somado os resultados dos confrontos entre eles para utilização neste critério.",
+      description: "Entre os empatados (mesmos pontos e mesmos critérios anteriores), vale o resultado das partidas entre eles. " +
+                   "Se todos se enfrentaram, fica à frente quem fez mais pontos nesses confrontos; se nem todos se enfrentaram, " +
+                   "fica à frente só quem não pode mais ser alcançado. W.O. não conta no suíço. Critério da FIDE (DE, art. 6). " +
+                   "O valor exibido são os pontos nos confrontos entre os empatados.",
       is_swiss: true,
       is_schuring: true,
     },

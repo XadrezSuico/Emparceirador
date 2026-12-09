@@ -62,8 +62,12 @@ async function createContext(tournament, round, standings) {
   // Suíço: rodadas não jogadas pelo art. 16 do C.07 (FIDE 2026). Sistemas com
   // emparceiramento pré-determinado (Schüring): art. 15.2.
   let swiss = tournament.tournament_type !== "SCHURING";
-  let context = unplayedRounds.createContext(pairings_request.pairings, player_uuids, round.number, { swiss: swiss });
+  let context = unplayedRounds.createContext(pairings_request.pairings, player_uuids, round.number, {
+    swiss: swiss,
+    total_rounds: (swiss) ? Number(tournament.rounds_number) || round.number : round.number,
+  });
   context.standings = standings;
+  context.tiebreaks = tournament.tiebreaks || [];
   // Rating para a média dos adversários: FIDE, Nacional, XadrezSuíço, Interno.
   context.ratings = new Map(standings.map((standing) => [standing.player.uuid, playerRating(standing.player)]));
   return context;
@@ -93,53 +97,15 @@ async function generateTiebreaks(standing, context = null){
   let order = 0;
   for (let tiebreak of standing.tournament.tiebreaks){
     let value = null;
-    switch (tiebreak) {
-      case "XZT_001":
-        // Confronto direto
-        value = generateTiebreakDirectEncounter(standing, context);
-        break;
-      case "XZT_002":
-        // Buchholz total
-        value = unplayedRounds.buchholz(context, uuid);
-        break;
-      case "XZT_003":
-        // Buchholz sem o melhor resultado
-        value = unplayedRounds.buchholz(context, uuid, 0, 1);
-        break;
-      case "XZT_004":
-        // Buchholz sem o pior resultado (corte 1)
-        value = unplayedRounds.buchholz(context, uuid, 1, 0);
-        break;
-      case "XZT_005":
-        // Buchholz mediano (sem o melhor e o pior)
-        value = unplayedRounds.buchholz(context, uuid, 1, 1);
-        break;
-      case "XZT_006":
-        // Sonneborn-Berger
-        value = unplayedRounds.sonnebornBerger(context, uuid);
-        break;
-      case "XZT_007":
-        // Sistema Arranz
-        value = unplayedRounds.arranz(context, uuid);
-        break;
-      case "XZT_008":
-        value = unplayedRounds.wins(context, uuid);
-        break;
-      case "XZT_009":
-        value = unplayedRounds.gamesWon(context, uuid);
-        break;
-      case "XZT_010":
-        value = unplayedRounds.blackGames(context, uuid);
-        break;
-      case "XZT_011":
-        value = unplayedRounds.blackWins(context, uuid);
-        break;
-      case "XZT_012":
-        value = unplayedRounds.progressive(context, uuid);
-        break;
-      case "XZT_013":
-        value = unplayedRounds.averageRatingOfOpponents(context, uuid, context.ratings);
-        break;
+    let display = null;
+    if (tiebreak === "XZT_001") {
+      // Confronto direto: ordena pela posição no grupo de empatados e exibe os
+      // pontos na classificação separada entre eles.
+      let de = directEncounter(context).get(uuid) || { points: 0, key: 0 };
+      value = de.key;
+      display = unplayedRounds.round(de.points);
+    } else {
+      value = tiebreakValue(tiebreak, uuid, context);
     }
 
     let player_tiebreak = tiebreakHelper.defaultTiebreakObject();
@@ -147,7 +113,7 @@ async function generateTiebreaks(standing, context = null){
       player_tiebreak.order = order
       player_tiebreak.id = tiebreak
       player_tiebreak.value_order = unplayedRounds.round(value)
-      player_tiebreak.value = String(player_tiebreak.value_order)
+      player_tiebreak.value = String((display !== null) ? display : player_tiebreak.value_order)
     }
     player_tiebreaks[order++] = player_tiebreak;
   }
@@ -155,13 +121,44 @@ async function generateTiebreaks(standing, context = null){
   return player_tiebreaks;
 }
 
-// Confronto direto entre os jogadores com a mesma pontuação na rodada. Partidas
-// por W.O. não contam (FIDE C.07 art. 6.1.1). Se algum dos empatados não jogou
-// contra o jogador, o critério não se aplica (0).
-function generateTiebreakDirectEncounter(player_standing, context){
-  let tied_uuids = context.standings
-    .filter((standing) => standing.points === player_standing.points && standing.player.uuid !== player_standing.player.uuid)
-    .map((standing) => standing.player.uuid);
-  return unplayedRounds.directEncounter(context, player_standing.player.uuid, tied_uuids);
+function tiebreakValue(tiebreak, uuid, context) {
+  switch (tiebreak) {
+    case "XZT_002": return unplayedRounds.buchholz(context, uuid);             // Buchholz total
+    case "XZT_003": return unplayedRounds.buchholz(context, uuid, 0, 1);       // sem o melhor resultado
+    case "XZT_004": return unplayedRounds.buchholz(context, uuid, 1, 0);       // sem o pior (corte 1)
+    case "XZT_005": return unplayedRounds.buchholz(context, uuid, 1, 1);       // mediano
+    case "XZT_006": return unplayedRounds.sonnebornBerger(context, uuid);
+    case "XZT_007": return unplayedRounds.arranz(context, uuid);
+    case "XZT_008": return unplayedRounds.wins(context, uuid);
+    case "XZT_009": return unplayedRounds.gamesWon(context, uuid);
+    case "XZT_010": return unplayedRounds.blackGames(context, uuid);
+    case "XZT_011": return unplayedRounds.blackWins(context, uuid);
+    case "XZT_012": return unplayedRounds.progressive(context, uuid);
+    case "XZT_013": return unplayedRounds.averageRatingOfOpponents(context, uuid, context.ratings);
+    default: return null;
+  }
 }
 
+// Confronto direto (FIDE C.07, art. 6), calculado uma vez por rodada. Os
+// empatados são os jogadores com a mesma pontuação e os mesmos valores nos
+// critérios que vêm antes dele na ordem do torneio.
+function directEncounter(context) {
+  if (context.direct_encounter) return context.direct_encounter;
+  let before = [];
+  for (let tiebreak of (context.tiebreaks || [])) {
+    if (tiebreak === "XZT_001") break;
+    before.push(tiebreak);
+  }
+  let groups = new Map();
+  for (let standing of context.standings) {
+    let uuid = standing.player.uuid;
+    let key = JSON.stringify([Number(standing.points), ...before.map((tiebreak) => {
+      let value = tiebreakValue(tiebreak, uuid, context);
+      return (value === null) ? null : unplayedRounds.round(value);
+    })]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(uuid);
+  }
+  context.direct_encounter = unplayedRounds.directEncounterRanking(context, [...groups.values()]);
+  return context.direct_encounter;
+}

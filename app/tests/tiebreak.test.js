@@ -92,8 +92,10 @@ test('confronto direto e Arranz ignoram W.O.', () => {
     game(2, 'C', 'A', 0.5, 0.5), game(2, 'D', 'B', 0, 1),
   ], ['A', 'B', 'C', 'D'], 2);
   // A e B só "jogaram" por W.O.: o confronto direto não se aplica.
-  assert.equal(tb.directEncounter(ctx, 'A', ['B']), 0);
-  assert.equal(tb.directEncounter(ctx, 'C', ['A']), 0.5);
+  assert.deepEqual(tb.directEncounterLevels(ctx, ['A', 'B']), [['A', 'B']]);
+  assert.deepEqual(tb.directEncounterLevels(ctx, ['C', 'A']), [['C', 'A']], 'empate entre eles não desempata');
+  const de = tb.directEncounterRanking(ctx, [['C', 'A']]);
+  assert.deepEqual([de.get('C'), de.get('A')], [{ points: 0.5, key: 0 }, { points: 0.5, key: 0 }]);
   // A: W.O. ignorado + empate de Negras (0,6). C: empate de Brancas (0,4) x 2.
   assert.equal(tb.round(tb.arranz(ctx, 'A')), 0.6);
   assert.equal(tb.round(tb.arranz(ctx, 'C')), 0.8);
@@ -240,4 +242,86 @@ test('média de rating dos adversários usa os ratings cadastrados (FIDE, senão
   assert.equal(by_name['Com FIDE'], 1700, 'adversário só tem rating Nacional');
   assert.equal(by_name['Só Nacional'], 2000, 'adversário tem FIDE, que tem prioridade');
   assert.ok(st.every((s) => s.tiebreaks[1].value_order === 0), 'empate não é vitória');
+});
+
+// --- Confronto direto pelo art. 6 do C.07 ------------------------------------
+
+test('confronto direto: todos se enfrentaram, decide a classificação separada (6.2)', () => {
+  // A 1,5; B 1; C 0,5 entre si.
+  const ctx = tb.createContext([
+    game(1, 'A', 'B', 1, 0), game(2, 'A', 'C', 0.5, 0.5), game(3, 'B', 'C', 1, 0),
+  ], ['A', 'B', 'C'], 3);
+  assert.deepEqual(tb.directEncounterLevels(ctx, ['C', 'B', 'A']), [['A'], ['B'], ['C']]);
+  const de = tb.directEncounterRanking(ctx, [['A', 'B', 'C']]);
+  assert.deepEqual(['A', 'B', 'C'].map((p) => de.get(p)), [
+    { points: 1.5, key: 2 }, { points: 1, key: 1 }, { points: 0.5, key: 0 },
+  ]);
+});
+
+test('confronto direto: quem continua empatado é desempatado de novo só entre si (6.2)', () => {
+  // Entre os 4: A 2, B 2, C 1, D 1. Depois: A venceu B; C venceu D.
+  const ctx = tb.createContext([
+    game(1, 'A', 'B', 1, 0), game(1, 'C', 'D', 1, 0),
+    game(2, 'A', 'C', 1, 0), game(2, 'B', 'D', 1, 0),
+    game(3, 'D', 'A', 1, 0), game(3, 'B', 'C', 1, 0),
+  ], ['A', 'B', 'C', 'D'], 3);
+  assert.deepEqual(tb.directEncounterLevels(ctx, ['D', 'C', 'B', 'A']), [['A'], ['B'], ['C'], ['D']]);
+});
+
+test('confronto direto: ciclo (cada um venceu um) continua empatado', () => {
+  const ctx = tb.createContext([
+    game(1, 'A', 'B', 1, 0), game(2, 'B', 'C', 1, 0), game(3, 'C', 'A', 1, 0),
+  ], ['A', 'B', 'C'], 3);
+  assert.deepEqual(tb.directEncounterLevels(ctx, ['A', 'B', 'C']), [['A', 'B', 'C']]);
+  const de = tb.directEncounterRanking(ctx, [['A', 'B', 'C']]);
+  assert.ok(['A', 'B', 'C'].every((p) => de.get(p).key === 0 && de.get(p).points === 1));
+});
+
+test('confronto direto: nem todos se enfrentaram, só quem não pode ser alcançado fica à frente (6.3)', () => {
+  // A venceu B e C; B e C não se enfrentaram: A certamente 1º, B x C sem decisão.
+  let ctx = tb.createContext([game(1, 'A', 'B', 1, 0), game(2, 'C', 'A', 0, 1)], ['A', 'B', 'C'], 2);
+  assert.deepEqual(tb.directEncounterLevels(ctx, ['B', 'C', 'A']), [['A'], ['B', 'C']]);
+  // A venceu B; C não enfrentou ninguém: C ainda poderia fazer 2, ninguém é certo.
+  ctx = tb.createContext([game(1, 'A', 'B', 1, 0)], ['A', 'B', 'C'], 1);
+  assert.deepEqual(tb.directEncounterLevels(ctx, ['A', 'B', 'C']), [['A', 'B', 'C']]);
+  // Dois que não se enfrentaram: não se aplica.
+  ctx = tb.createContext([game(1, 'A', 'C', 1, 0), game(1, 'B', 'D', 1, 0)], ['A', 'B', 'C', 'D'], 1);
+  assert.deepEqual(tb.directEncounterLevels(ctx, ['A', 'B']), [['A', 'B']]);
+});
+
+test('confronto direto: no Schüring o W.O. conta como partida (C.07 15.2)', () => {
+  const ctx = tb.createContext([forfeit(1, 'A', 'B')], ['A', 'B'], 1, { swiss: false });
+  assert.deepEqual(tb.directEncounterLevels(ctx, ['B', 'A']), [['A'], ['B']]);
+});
+
+test('bye nas rodadas intermediárias: limite de empate x total de rodadas do torneio (16.4.2)', () => {
+  const pairings = [game(1, 'A', 'B', 1, 0), bye(1, 'C', 1, 'PAB')];
+  // Após a 1ª de 5 rodadas: min(1; 0,5 x 5) = 1 (antes usava 0,5 x 1 = 0,5).
+  assert.equal(tb.buchholz(tb.createContext(pairings, ['A', 'B', 'C'], 1, { total_rounds: 5 }), 'C'), 1);
+  assert.equal(tb.buchholz(tb.createContext(pairings, ['A', 'B', 'C'], 1), 'C'), 0.5);
+});
+
+test('confronto direto: empatados = mesmos pontos e mesmos critérios anteriores', async () => {
+  const tiebreaks = require('../controllers/tiebreak.controller');
+  // A venceu B; C não enfrentou nenhum dos dois. Partidas de Negras: A 1, B 1, C 0.
+  const ctx = tb.createContext([
+    game(1, 'A', 'B', 1, 0), game(1, 'C', 'F', 0.5, 0.5),
+    game(2, 'D', 'A', 0.5, 0.5), game(2, 'B', 'E', 0.5, 0.5),
+  ], ['A', 'B', 'C', 'D', 'E', 'F'], 2);
+  const run = async (order) => {
+    ctx.direct_encounter = null;
+    ctx.tiebreaks = order;
+    // A, B e C empatados em pontos (1) para o teste.
+    ctx.standings = ['A', 'B', 'C', 'D', 'E', 'F'].map((p) => ({ player: { uuid: p }, points: ['A', 'B', 'C'].includes(p) ? 1 : 0.5, tournament: { tiebreaks: order } }));
+    const out = {};
+    for (const s of ctx.standings.slice(0, 3)) {
+      const v = await tiebreaks.generateTiebreaks(s, ctx);
+      out[s.player.uuid] = v[order.indexOf('XZT_001')].value_order;
+    }
+    return out;
+  };
+  // Só confronto direto: grupo A, B, C; C ainda poderia alcançar A -> ninguém à frente (6.3).
+  assert.deepEqual(await run(['XZT_001']), { A: 0, B: 0, C: 0 });
+  // Partidas de Negras antes: C sai do grupo; entre A e B, A venceu.
+  assert.deepEqual(await run(['XZT_010', 'XZT_001']), { A: 1, B: 0, C: 0 });
 });

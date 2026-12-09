@@ -98,7 +98,8 @@ function buildHistory(pairings, player_uuids, round_count) {
 
 // Contexto de cálculo de uma rodada: pontuação, pontuação ajustada e as
 // contribuições de cada rodada para Buchholz / Sonneborn-Berger.
-function createContext(pairings, player_uuids, round_count, { swiss = true } = {}) {
+// total_rounds: nº de rodadas do torneio (art. 16.4.2); padrão: round_count.
+function createContext(pairings, player_uuids, round_count, { swiss = true, total_rounds = round_count } = {}) {
   const history = buildHistory(pairings, player_uuids, round_count);
   const rounds = (uuid) => (history.get(uuid) || []).slice(1, round_count + 1);
 
@@ -124,7 +125,7 @@ function createContext(pairings, player_uuids, round_count, { swiss = true } = {
   // Valor de "pontuação do adversário" de cada rodada do jogador.
   // Suíço (art. 16.4): rodada não jogada = partida contra um adversário fictício
   // com a pontuação do próprio jogador, limitada à pontuação ajustada do
-  // adversário escalado (W.O.) ou a empate x número de rodadas (byes).
+  // adversário escalado (W.O.) ou a empate x número de rodadas do torneio (byes).
   // Sistemas com emparceiramento pré-determinado (Schüring, art. 15.2): W.O.
   // conta como partida normal e a rodada de folga não contribui.
   function contributions(uuid) {
@@ -140,14 +141,14 @@ function createContext(pairings, player_uuids, round_count, { swiss = true } = {
       } else if (r.type === TYPE.FORFEIT_WIN || r.type === TYPE.FORFEIT_LOSS) {
         value = Math.min(own_score, adjustedScore(r.opponent_uuid));
       } else {
-        value = Math.min(own_score, DRAW_POINTS * round_count);
+        value = Math.min(own_score, DRAW_POINTS * Math.max(round_count, Number(total_rounds) || 0));
       }
       result.push({ round: r.round, type: r.type, value, points: r.points, vur: swiss && isVur(r.type) });
     }
     return result;
   }
 
-  return { history, rounds, score, adjustedScore, contributions };
+  return { history, rounds, score, adjustedScore, contributions, swiss };
 }
 
 // Cortes (art. 14 e 16.5): no corte do menor valor, se o jogador tem VURs, corta
@@ -182,17 +183,93 @@ function sonnebornBerger(context, uuid) {
   return context.contributions(uuid).reduce((sum, item) => sum + item.value * item.points, 0);
 }
 
-// Confronto direto (art. 6.1.1): no suíço, partidas por W.O. não contam.
-// Mantém a regra do sistema: se algum empatado não jogou contra o jogador, 0.
-function directEncounter(context, uuid, tied_uuids) {
-  if (tied_uuids.length === 0) return 0;
-  let points = 0;
-  for (const other of tied_uuids) {
-    const games = context.rounds(uuid).filter((r) => r.type === TYPE.PLAYED && r.opponent_uuid === other);
-    if (games.length === 0) return 0;
-    for (const game of games) points += game.points;
+// --- Confronto direto (FIDE C.07, art. 6) ---
+
+// Pontos de `uuid` contra `other` (média, se jogaram mais de uma vez: art. 6.1.2),
+// ou null se não se enfrentaram. W.O. não conta no suíço (6.1.1); no
+// emparceiramento pré-determinado (Schüring) conta como partida (15.2).
+function encounterScore(context, uuid, other) {
+  const games = context.rounds(uuid).filter((r) => r.opponent_uuid === other &&
+    (r.type === TYPE.PLAYED || (!context.swiss && (r.type === TYPE.FORFEIT_WIN || r.type === TYPE.FORFEIT_LOSS))));
+  if (games.length === 0) return null;
+  return games.reduce((sum, r) => sum + r.points, 0) / games.length;
+}
+
+// Classificação separada dos empatados: pontos de cada um contra os outros do grupo.
+function separateStandings(context, group) {
+  const points = new Map();
+  const unplayed = new Map();
+  for (const uuid of group) {
+    let sum = 0;
+    let missing = 0;
+    for (const other of group) {
+      if (other === uuid) continue;
+      const score = encounterScore(context, uuid, other);
+      if (score === null) missing++;
+      else sum += score;
+    }
+    points.set(uuid, sum);
+    unplayed.set(uuid, missing);
   }
-  return points;
+  return { points, unplayed };
+}
+
+// Ordena um grupo de empatados em níveis (do melhor para o pior; jogadores no
+// mesmo nível continuam empatados).
+//  6.2: se todos se enfrentaram, decide a classificação separada; quem continuar
+//       empatado é desempatado de novo só entre si.
+//  6.3: (suíço) se nem todos se enfrentaram, fica em 1º quem certamente estará
+//       à frente na classificação separada, qualquer que fosse o resultado das
+//       partidas que faltam; o mesmo para o 2º etc.; depois o art. 6 é
+//       reaplicado aos restantes.
+function directEncounterLevels(context, group) {
+  if (group.length < 2) return [group];
+  const { points, unplayed } = separateStandings(context, group);
+  const all_met = group.every((uuid) => unplayed.get(uuid) === 0);
+
+  if (all_met) {
+    const values = [...new Set(group.map((uuid) => points.get(uuid)))].sort((a, b) => b - a);
+    if (values.length === 1) return [group];
+    const levels = [];
+    for (const value of values) {
+      const level = group.filter((uuid) => points.get(uuid) === value);
+      if (level.length > 1) levels.push(...directEncounterLevels(context, level));
+      else levels.push(level);
+    }
+    return levels;
+  }
+
+  // Cada partida que falta valeria no máximo uma vitória.
+  const min = (uuid) => points.get(uuid);
+  const max = (uuid) => points.get(uuid) + unplayed.get(uuid) * WIN_POINTS;
+  const placed = [];
+  let rest = [...group];
+  while (rest.length > 1) {
+    const top = rest.find((uuid) => rest.every((other) => other === uuid || min(uuid) > max(other)));
+    if (!top) break;
+    placed.push([top]);
+    rest = rest.filter((uuid) => uuid !== top);
+  }
+  if (placed.length === 0) return [group];
+  if (rest.length === 1) return [...placed, rest];
+  return [...placed, ...directEncounterLevels(context, rest)];
+}
+
+// groups: grupos de empatados (mesma pontuação e mesmos desempates anteriores).
+// Devolve Map uuid -> { points, key }: `points` é a pontuação na classificação
+// separada do grupo (para exibir); `key` ordena (maior = melhor; iguais = empate).
+function directEncounterRanking(context, groups) {
+  const result = new Map();
+  for (const group of groups) {
+    const { points } = separateStandings(context, group);
+    const levels = directEncounterLevels(context, group);
+    let below = group.length;
+    for (const level of levels) {
+      below -= level.length;
+      for (const uuid of level) result.set(uuid, { points: (group.length > 1) ? points.get(uuid) : 0, key: below });
+    }
+  }
+  return result;
 }
 
 // Sistema Arranz: empate de Brancas vale 0,4 e de Negras 0,6. W.O. é ignorado
@@ -264,6 +341,6 @@ function round(value) {
 module.exports = {
   TYPE, WIN_POINTS, DRAW_POINTS,
   classify, buildHistory, createContext, applyCuts,
-  buchholz, sonnebornBerger, directEncounter, arranz, round,
+  buchholz, sonnebornBerger, directEncounterRanking, directEncounterLevels, arranz, round,
   wins, gamesWon, blackGames, blackWins, progressive, averageRatingOfOpponents,
 };

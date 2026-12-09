@@ -2,6 +2,7 @@ const database = require('../db/db');
 const Rounds = require('../models/round.model');
 const { ipcMain } = require('electron');
 const { afterCommit, withTransaction } = require('../db/transaction');
+const backup = require('../db/backup');
 const { uuid } = require('uuidv4');
 
 const PlayersController = require('../controllers/player.controller');
@@ -318,12 +319,19 @@ async function generateRound(e,tournament_uuid){
     }
     // Rodada, emparceiramentos e classificação são gravados juntos: se algo
     // falhar no meio, nada fica gravado (no Schüring, nenhuma das rodadas).
-    return await withTransaction(async () => {
+    let generated = await withTransaction(async () => {
       let result = (tournament.tournament_type === "SWISS")
         ? await generateRoundSwiss(tournament)
         : await generateSchuringTournament(tournament);
       return (result) ? result : { ok: 0, error: 1, message: "Não foi possível emparceirar a rodada." };
     });
+    // Cópia de segurança do início da rodada (ver db/backup.js). Nunca falha o emparceiramento.
+    if (generated && generated.ok === 1) {
+      await backup.backupTournament(tournament, (tournament.tournament_type === "SWISS")
+        ? "rodada-".concat(String(generated.data.number))
+        : "torneio-emparceirado");
+    }
+    return generated;
   } catch (error) {
     console.error(error);
     return { ok: 0, error: 1, message: "Erro ao emparceirar a rodada: ".concat((error && error.message) ? error.message : String(error)) };
@@ -331,6 +339,11 @@ async function generateRound(e,tournament_uuid){
 }
 
 async function unPairRound(e, tournament_uuid, round_number) {
+  // Antes de apagar, guarda uma cópia de segurança (ver db/backup.js).
+  let tournament_request = await TournamentsController.get(null, tournament_uuid);
+  if (tournament_request && tournament_request.ok === 1) {
+    await backup.backupTournament(tournament_request.tournament, "antes-de-desfazer-rodada-".concat(String(round_number)));
+  }
   // Apaga classificação, emparceiramentos e rodada(s) juntos.
   return withTransaction(() => unPairRoundSteps(tournament_uuid, round_number));
 }

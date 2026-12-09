@@ -8,6 +8,13 @@ const Sequelize = require('sequelize');
 
 const APP_DIR = path.join(__dirname, '..', '..');
 
+// Cópias automáticas (db/backup.js) vão para uma pasta temporária, nunca para app/.
+if (!process.env.XZ_BACKUP_DIR) {
+  const backup_dir = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'xz-backups-'));
+  process.env.XZ_BACKUP_DIR = backup_dir;
+  process.on('exit', () => require('fs').rmSync(backup_dir, { recursive: true, force: true }));
+}
+
 // XZ_TEST_DB=caminho/arquivo.sqlite roda os testes num arquivo, como no programa
 // (lá as transações usam uma conexão separada; em memória a conexão é uma só).
 const database = new Sequelize({
@@ -36,7 +43,7 @@ const ipcMain = {
 const originalLoad = Module._load;
 Module._load = function (request, ...rest) {
   if (request === 'electron') {
-    return { ipcMain, app: { getPath: () => APP_DIR }, dialog: {} };
+    return { ipcMain, app: { getPath: () => APP_DIR }, dialog: {}, BrowserWindow: { getFocusedWindow: () => null, getAllWindows: () => [], fromWebContents: () => null } };
   }
   return originalLoad.call(this, request, ...rest);
 };

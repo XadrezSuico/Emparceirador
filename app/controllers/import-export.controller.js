@@ -2,6 +2,7 @@ const { dialog, BrowserWindow } = require('electron')
 const crypto = require('crypto')
 const fs = require('fs')
 const { afterCommit, withTransaction } = require('../db/transaction');
+const { writeFileAtomic } = require('../helpers/safe-write.helper');
 
 const { uuid } = require('uuidv4');
 
@@ -16,6 +17,7 @@ const TournamentDTO = require("../dto/tournament.dto")
 const PlayerDTO = require("../dto/player.dto")
 const RoundsDTO = require("../dto/round.dto")
 const PairingsDTO = require("../dto/pairing.dto")
+const Pairings = require('../models/pairing.model');
 
 module.exports.setEvents = (ipcMain) => {
   ipcMain.handle('controller.import-export.open_import_dialog', open_file_dialog)
@@ -31,6 +33,7 @@ module.exports.setEvents = (ipcMain) => {
 
 module.exports.save_file_dialog = save_file_dialog
 module.exports.export_event = export_event
+module.exports.buildEventFile = buildEventFile
 
 function test(){
 
@@ -109,7 +112,9 @@ async function import_event(e, file_path, data) {
               let file_event_obj = file_obj.event;
 
               file_event_obj.uuid = ids[file_event_obj.uuid];
-              file_event_obj.file_path = file_path;
+              // Cópia automática (pasta de backups): o evento restaurado volta a
+              // ser gravado no local original, não na própria cópia.
+              file_event_obj.file_path = (file_obj.restore_file_path) ? file_obj.restore_file_path : file_path;
 
               let new_event_request = await EventsController.import(null, file_event_obj, true);
               if (new_event_request.ok !== 1) return new_event_request;
@@ -191,14 +196,55 @@ async function import_event(e, file_path, data) {
   }
 }
 
+// Exportações em andamento, por evento. O arquivo é regravado a cada alteração,
+// sem await de quem pede. Antes, duas exportações podiam se sobrepor: o arquivo
+// ficava misturado ou com uma versão antiga por último. Agora há no máximo uma
+// por evento; pedidos que chegam durante ela geram uma única exportação a mais,
+// que lê o banco depois e portanto grava o estado mais recente.
+const exporting = new Map();
+
 async function export_event(event_uuid){
   // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
   if (afterCommit("export:".concat(event_uuid), () => export_event(event_uuid))) return;
+  let state = exporting.get(event_uuid);
+  if (state) {
+    state.again = true;
+    return state.promise;
+  }
+  state = { again: true, promise: null };
+  exporting.set(event_uuid, state);
+  state.promise = (async () => {
+    try {
+      while (state.again) {
+        state.again = false;
+        try {
+          await exportEventNow(event_uuid);
+        } catch (error) {
+          console.error(error);
+        }
+      }
+    } finally {
+      exporting.delete(event_uuid);
+    }
+  })();
+  return state.promise;
+}
+
+async function exportEventNow(event_uuid) {
+  let event_request = await EventsController.get(null, event_uuid);
+  if (event_request.ok === 1 && event_request.event.file_path) {
+    let file_obj = await buildEventFile(event_uuid);
+    if (file_obj) await writeFileAtomic(event_request.event.file_path, JSON.stringify(file_obj));
+  }
+}
+
+// Conteúdo do arquivo do evento ({ event, hash }), ou null se o evento não existe.
+async function buildEventFile(event_uuid){
   let event_request = await EventsController.get(null,event_uuid);
   if(event_request.ok === 1){
     let event = event_request.event;
 
-    if (event.file_path){
+    {
       let event_to_file = {
         uuid: event.uuid,
         name: event.name,
@@ -236,17 +282,15 @@ async function export_event(event_uuid){
               event_to_file.tournaments[index].rounds[index_rounds] = rnd;
 
 
-              let pairings_request = await PairingsController.listByRound(null, rnd.uuid);
-              if (pairings_request.ok === 1) {
-                event_to_file.tournaments[index].rounds[index_rounds].pairings = [];
-
-
-                for (let pair of pairings_request.pairings) {
-                  let index_pairings = event_to_file.tournaments[index].rounds[index_rounds].pairings.length;
-
-
-                  event_to_file.tournaments[index].rounds[index_rounds].pairings[index_pairings] = await PairingsDTO.convertToFile(pair);
-                }
+              // Só os campos da própria mesa. Antes vinha cada jogador com todo o
+              // histórico de classificação (listByRound), e o arquivo, regravado a
+              // cada resultado, levava mais de 1 s nas últimas rodadas.
+              let pairings = await Pairings.findAll({ where: { roundUuid: rnd.uuid }, order: [["number", "ASC"]] });
+              event_to_file.tournaments[index].rounds[index_rounds].pairings = [];
+              for (let pair of pairings) {
+                let plain = pair.get({ plain: true });
+                event_to_file.tournaments[index].rounds[index_rounds].pairings.push(
+                  await PairingsDTO.convertToFile({ ...plain, sequence_number: plain.number, round_uuid: plain.roundUuid }));
               }
             }
           }
@@ -255,20 +299,13 @@ async function export_event(event_uuid){
 
       let event_string = JSON.stringify(event_to_file);
 
-      let file_obj = {
+      return {
         event: event_to_file,
         hash: getHash(event_string)
-      }
-
-
-
-      fs.writeFile(event.file_path, JSON.stringify(file_obj), function (err, data) {
-        if (err) {
-          return console.error(err);
-        }
-      });
+      };
     }
   }
+  return null;
 }
 
 async function save_file_dialog(event, renderer_event = null) {

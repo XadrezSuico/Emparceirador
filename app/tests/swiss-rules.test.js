@@ -1,4 +1,6 @@
 const { test, before } = require('node:test');
+// O teste de estresse emparceira centenas de rodadas: sem as cópias automáticas.
+process.env.XZ_BACKUP_DIR = 'off';
 const assert = require('node:assert/strict');
 const { bootstrap, model, createEvent, createTournament, defaultCategory } = require('./helpers/setup');
 const rules = require('../helpers/swiss-rules.helper');

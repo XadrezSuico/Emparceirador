@@ -223,6 +223,13 @@ test.describe.serial('Fluxo completo de um torneio', () => {
       // Ninguém recebe bye duas vezes.
       expect(new Set(byes).size, 'byes: ' + byes.join(', ')).toBe(ROUNDS);
 
+      // Cópias automáticas do início de cada rodada (evento e banco), na pasta de dados.
+      const backups = FS.readdirSync(PATH.join(dir, 'backups'));
+      for (let round = 1; round <= ROUNDS; round++) {
+        expect(backups.filter(f => f.startsWith('evento_') && f.includes(`rodada-${round}`) && f.endsWith('.xadrezsuico-json')), `cópia do evento da rodada ${round}`).toHaveLength(1);
+        expect(backups.filter(f => f.startsWith('banco_') && f.includes(`rodada-${round}`) && f.endsWith('.sqlite')), `cópia do banco da rodada ${round}`).toHaveLength(1);
+      }
+
       // Jogador já emparceirado: "Apagar" é recusado (os adversários perderiam
       // pontos) e "Retirar" tira o jogador da rodada que falta.
       await win.getByText('Jogadores', { exact: false }).first().click();

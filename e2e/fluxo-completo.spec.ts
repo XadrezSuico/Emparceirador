@@ -2,7 +2,7 @@
 // com a interface já compilada: rode com "npm run e2e", que faz o build antes).
 //
 // Cria um evento, um torneio suíço com 5 jogadores, emparceira e lança os
-// resultados de 2 rodadas, tenta apagar (recusado) e retira um jogador,
+// resultados de 2 rodadas (com ajuste manual na 1ª), tenta apagar (recusado) e retira um jogador,
 // confere a classificação, gera o PDF e o arquivo
 // exportado do evento; depois importa esse arquivo num perfil novo.
 // Cada execução usa uma pasta de dados temporária: o banco real não é tocado.
@@ -122,13 +122,65 @@ test.describe.serial('Fluxo completo de um torneio', () => {
 
       // Rodadas: emparceira e lança os resultados (vitória das brancas e empate, alternados)
       const byes: string[] = [];
+      // Jogadores de uma linha da tabela, na ordem em que aparecem (Brancas, Negras).
+      const namesIn = (t: string) => PLAYERS.filter(p => t.includes(p)).sort((a, b) => t.indexOf(a) - t.indexOf(b));
+      const opponents = new Map<string, string>();
       for (let round = 1; round <= ROUNDS; round++) {
         await win.getByText('Emparceiramentos').first().click();
         await win.getByRole('button', { name: 'Emparceirar Rodada' }).click();
         expect(await confirmSwal(win)).toContain('Rodada emparceirada com sucesso');
         const rows = win.locator('table.table tbody tr');
         await expect(rows).toHaveCount(3);
+        if (round === 1) {
+          // Ajuste manual do árbitro: inverte as cores da mesa 1 e troca o
+          // jogador de Brancas dela com o de Brancas da mesa 2.
+          const before = await rows.allInnerTexts();
+          const [white1, black1] = namesIn(before[0]);
+          const [white2] = namesIn(before[1]);
+          await rows.nth(0).click();
+          await win.getByRole('button', { name: 'Inverter cores' }).click();
+          expect(await confirmSwal(win)).toContain('Emparceiramento ajustado');
+          await expect.poll(async () => namesIn(await rows.nth(0).innerText()).join()).toBe([black1, white1].join());
+          await rows.nth(0).click();
+          await win.getByRole('button', { name: 'Trocar jogador' }).click();
+          await win.locator('#swap-player-y').waitFor();
+          expect(await confirmSwal(win)).toContain('Trocar de lugar com');
+          expect(await confirmSwal(win)).toContain('Emparceiramento ajustado');
+          await expect.poll(async () => namesIn(await rows.nth(0).innerText()).join()).toBe([white2, white1].join());
+          await expect.poll(async () => namesIn(await rows.nth(1).innerText())[0]).toBe(black1);
+        }
+        if (round === 2) {
+          // Trocar criando uma revanche: a tela avisa e, cancelando, nada muda.
+          const current = (await rows.allInnerTexts()).map(t => /BYE|AUSENTE/.test(t) ? [] : namesIn(t));
+          let swap: [number, string, string] | null = null;
+          for (let i = 0; i < current.length && !swap; i++) {
+            for (const a of current[i]) {
+              const c = opponents.get(a);
+              const j = current.findIndex((row, k) => k !== i && row.includes(c as string));
+              if (c && j >= 0) swap = [i, current[i].find(p => p !== a) as string, c];
+            }
+          }
+          expect(swap, 'existe troca que cria revanche').not.toBeNull();
+          const [i, x, y] = swap as [number, string, string];
+          await rows.nth(i).click();
+          await win.getByRole('button', { name: 'Trocar jogador' }).click();
+          for (const [id, name] of [['#swap-player-x', x], ['#swap-player-y', y]]) {
+            await win.locator(id).selectOption({ label: await win.locator(`${id} option`, { hasText: name }).innerText() });
+          }
+          expect(await confirmSwal(win)).toContain('Trocar de lugar com');
+          await expect(win.locator('.swal2-html-container')).toContainText('já se enfrentaram na rodada 1');
+          await win.locator('.swal2-cancel').click();
+          await win.locator('.swal2-container').waitFor({ state: 'detached' });
+          expect((await rows.allInnerTexts()).map(t => /BYE|AUSENTE/.test(t) ? [] : namesIn(t))).toEqual(current);
+        }
         const texts = await rows.allInnerTexts();
+        if (round === 1) {
+          for (const row of texts.filter(t => !/BYE|AUSENTE/.test(t))) {
+            const [w, b] = namesIn(row);
+            opponents.set(w, b);
+            opponents.set(b, w);
+          }
+        }
         const byeRows = texts.filter(t => /BYE/.test(t));
         expect(byeRows, `rodada ${round}: um bye`).toHaveLength(1);
         byes.push(PLAYERS.find(p => byeRows[0].includes(p)) as string);

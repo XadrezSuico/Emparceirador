@@ -358,9 +358,35 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
     }
   }
 
+  // Rodada já seguida de outra emparceirada: a seguinte foi feita com as
+  // pontuações de agora. Mudar um resultado aqui muda a classificação, mas não
+  // refaz o emparceiramento seguinte. Pergunta uma vez por rodada selecionada.
+  private past_round_confirmed: number = null;
+
+  private async confirmPastRoundChange(): Promise<boolean> {
+    let selected = Number(this.selected_round_number);
+    let last = Number(this.last_round_number);
+    if(!(selected > 0 && selected < last) || this.past_round_confirmed === selected) return true;
+    let next = (selected + 1 === last) ? "A rodada ".concat(String(last)).concat(" já foi emparceirada") : "As rodadas ".concat(String(selected + 1)).concat(" a ").concat(String(last)).concat(" já foram emparceiradas");
+    let result = await Swal.fire({
+      title: 'Alterar resultado de rodada anterior?',
+      html: next.concat(" com os resultados atuais desta rodada. A classificação será recalculada, mas os emparceiramentos já feitos <b>não</b> mudam.")
+        .concat("<br><br>Se o emparceiramento seguinte depender desta correção, desfaça as rodadas posteriores e emparceire de novo."),
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#3085d6',
+      cancelButtonColor: '#d33',
+      confirmButtonText: 'Alterar mesmo assim',
+      cancelButtonText: 'Cancelar'
+    });
+    if(result.isConfirmed) this.past_round_confirmed = selected;
+    return result.isConfirmed;
+  }
+
   async setEmptyResult(){
     if(this.row_selected >= 0 && this.row_selected < this.pairings.length){
       if(!this.pairings[this.row_selected].is_bye){
+        if(!(await this.confirmPastRoundChange())) return;
         this.pairings[this.row_selected].player_a_result = null;
         this.pairings[this.row_selected].player_b_result = null;
         this.pairings[this.row_selected].player_a_wo = null;
@@ -375,6 +401,7 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
   async setResult(player_a,player_b){
     if(this.row_selected >= 0 && this.row_selected < this.pairings.length){
       if(!this.pairings[this.row_selected].is_bye){
+        if(!(await this.confirmPastRoundChange())) return;
         this.pairings[this.row_selected].player_a_result = player_a;
         this.pairings[this.row_selected].player_b_result = player_b;
         this.pairings[this.row_selected].player_a_wo = false;
@@ -399,6 +426,7 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
   async setResultWO(player_a,player_b){
     if(this.row_selected >= 0 && this.row_selected < this.pairings.length){
       if(!this.pairings[this.row_selected].is_bye){
+        if(!(await this.confirmPastRoundChange())) return;
         this.pairings[this.row_selected].player_a_result = (player_a) ? this.forfeitWinPoints() : 0;
         this.pairings[this.row_selected].player_b_result = (player_b) ? this.forfeitWinPoints() : 0;
         this.pairings[this.row_selected].player_a_wo = (player_a) ? false : true;

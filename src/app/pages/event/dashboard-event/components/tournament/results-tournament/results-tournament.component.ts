@@ -189,6 +189,23 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
     }
   }
 
+  // Relatório completo até a rodada selecionada, em planilha do Excel (uma aba
+  // por tabela) ou página HTML.
+  async exportReport(format: 'xlsx' | 'html') {
+    this.is_requesting_emmiter.emit(true);
+    let result;
+    try {
+      result = await this.electronService.ipcRenderer.invoke("controller.standings.exportReport", this.internal_tournament.uuid, this.selected_round_number, format);
+    } finally {
+      this.is_requesting_emmiter.emit(false);
+    }
+    if (result && result.ok === 1) {
+      Swal.fire({ title: 'Arquivo salvo', text: result.file_path, icon: 'success' });
+    } else if (result && !result.canceled) {
+      Swal.fire({ title: 'Erro', text: result.message || 'Não foi possível exportar.', icon: 'error' });
+    }
+  }
+
   async printPrizes() {
     this.is_requesting_emmiter.emit(true);
     try {

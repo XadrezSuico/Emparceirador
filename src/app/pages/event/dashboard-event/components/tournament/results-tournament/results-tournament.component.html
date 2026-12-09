@@ -10,6 +10,8 @@
     <button class="btn btn-outline-primary" type="button" (click)="printCrosstable()">Tabela Cruzada</button>
     <button class="btn btn-outline-primary" type="button" (click)="printPrizes()">Premiação</button>
     <button class="btn btn-outline-secondary" type="button" (click)="exportTrf()" title="Arquivo de resultados da FIDE (TRF16), também pedido pela CBX">Exportar TRF</button>
+    <button class="btn btn-outline-secondary" type="button" (click)="exportReport('xlsx')" title="Classificação, tabela cruzada, premiação, rodadas e jogadores, uma aba para cada">Exportar Excel</button>
+    <button class="btn btn-outline-secondary" type="button" (click)="exportReport('html')" title="Página com classificação, tabela cruzada, premiação, rodadas e jogadores, para publicar ou enviar">Exportar HTML</button>
   </div>
 </form>
 <table class="table table-striped">

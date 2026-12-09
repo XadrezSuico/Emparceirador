@@ -412,6 +412,7 @@ async function listForTiebreaks(tournament_uuid, limit_round_number) {
     return {
       ok: 1, error: 0, pairings: pairings.map((pairing) => ({
         round_number: pairing.round.number,
+        number: pairing.number,
         player_a_uuid: pairing.player_a_uuid,
         player_a_result: pairing.player_a_result,
         player_a_wo: pairing.player_a_wo,

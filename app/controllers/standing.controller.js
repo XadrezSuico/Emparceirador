@@ -18,6 +18,8 @@ const PairingsController = require("./pairing.controller");
 const crosstableHelper = require("../helpers/crosstable.helper");
 const prizeHelper = require("../helpers/prize.helper");
 const trfExport = require("../helpers/trf-export.helper");
+const tournamentReport = require("../helpers/tournament-report.helper");
+const PlayerDTO = require("../dto/player.dto");
 const { dialog, BrowserWindow } = require("electron");
 
 let pdf_func;
@@ -42,6 +44,7 @@ module.exports.setEvents = (ipcMain, generateAndOpenPdf) => {
   ipcMain.handle('controller.standings.prizes', prizes)
   ipcMain.handle('controller.standings.trf', trf)
   ipcMain.handle('controller.standings.exportTrf', exportTrf)
+  ipcMain.handle('controller.standings.exportReport', exportReport)
   ipcMain.handle('controller.standings.generatePrizesReport', generatePrizesReport)
   ipcMain.handle('controller.standings.generateCrosstableReport', generateCrosstableReport)
 }
@@ -510,3 +513,79 @@ async function exportTrf(e, tournament_uuid, round_number, options = {}) {
 }
 
 module.exports.trf = trf;
+
+// Relatório completo do torneio até a rodada (classificação, tabela cruzada,
+// premiação, rodadas e jogadores), para exportar em Excel ou HTML
+// (helpers/tournament-report.helper.js).
+async function report(e, tournament_uuid, round_number) {
+  const tournament_request = await TournamentsController.get(null, tournament_uuid);
+  if (!tournament_request || tournament_request.ok !== 1) return { ok: 0, error: 1, message: "Torneio não encontrado." };
+  const tournament = tournament_request.tournament;
+  const standings_request = await listFromRoundNumber(null, tournament_uuid, Number(round_number));
+  if (!standings_request || standings_request.ok !== 1) return { ok: 0, error: 1, message: "Classificação da rodada não encontrada." };
+  const pairings_request = await PairingsController.listForTiebreaks(tournament_uuid, Number(round_number));
+  if (!pairings_request || pairings_request.ok !== 1) return pairings_request;
+  try {
+    const players = await Players.findAll({ where: { tournamentUuid: tournament_uuid }, include: [{ model: Categories, as: "category" }] });
+    const prizes_result = prizeHelper.build({
+      standings: standings_request.standings,
+      categories: tournament.categories,
+      general_prizes: tournament.general_prizes,
+      prize_policy: tournament.prize_policy,
+    });
+    const content = tournamentReport.build({
+      event: tournament.event,
+      tournament,
+      standings: standings_request.standings,
+      players: await PlayerDTO.convertToExportList(players),
+      pairings: pairings_request.pairings,
+      round_count: Number(round_number),
+      prizes: prizes_result,
+    });
+    return { ok: 1, error: 0, report: content };
+  } catch (error) {
+    console.error(error);
+    return { ok: 0, error: 1, message: "Não foi possível montar o relatório: " + error.message + "." };
+  }
+}
+
+const REPORT_FORMATS = {
+  xlsx: { title: "Salvar planilha do Excel", extension: "xlsx", filter: "Planilha do Excel", render: tournamentReport.toXlsx },
+  html: { title: "Salvar página HTML", extension: "html", filter: "Página HTML", render: (r) => Buffer.from(tournamentReport.toHtml(r), "utf8") },
+};
+
+function fileNamePart(text) {
+  return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
+}
+
+async function exportReport(e, tournament_uuid, round_number, format) {
+  const spec = REPORT_FORMATS[format];
+  if (!spec) return { ok: 0, error: 1, message: "Formato de exportação desconhecido." };
+  const result = await report(null, tournament_uuid, round_number);
+  if (result.ok !== 1) return result;
+  let content;
+  try {
+    content = spec.render(result.report);
+  } catch (error) {
+    console.error(error);
+    return { ok: 0, error: 1, message: "Não foi possível gerar o arquivo: " + error.message + "." };
+  }
+  const win = (e && e.sender && BrowserWindow.fromWebContents(e.sender)) || BrowserWindow.getFocusedWindow();
+  const dialog_options = {
+    title: spec.title,
+    defaultPath: (fileNamePart(result.report.tournament_name) || "torneio").concat("-rodada-").concat(String(round_number)).concat(".").concat(spec.extension),
+    filters: [{ name: spec.filter, extensions: [spec.extension] }],
+    properties: ["createDirectory"],
+  };
+  const save_request = win ? await dialog.showSaveDialog(win, dialog_options) : await dialog.showSaveDialog(dialog_options);
+  if (save_request.canceled || !save_request.filePath) return { ok: 0, error: 0, canceled: 1 };
+  try {
+    await fs.promises.writeFile(save_request.filePath, content);
+  } catch (error) {
+    console.error(error);
+    return { ok: 0, error: 1, message: "Não foi possível salvar o arquivo (" + (error.code || error.message) + "). Se ele estiver aberto em outro programa, feche-o e tente de novo." };
+  }
+  return { ok: 1, error: 0, file_path: save_request.filePath };
+}
+
+module.exports.report = report;

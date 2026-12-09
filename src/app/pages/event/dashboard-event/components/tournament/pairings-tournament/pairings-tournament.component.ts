@@ -82,6 +82,17 @@ export class PairingsTournamentComponent implements OnInit, OnDestroy, OnChanges
 
         await this.getPairings();
 
+        if(retorno.warning){
+          // A rodada foi emparceirada, mas não pelo Sistema Holandês da FIDE: o árbitro precisa saber.
+          Swal.fire({
+            title: 'Rodada emparceirada, com aviso',
+            text: retorno.warning,
+            icon: 'warning',
+            confirmButtonText: 'Entendi'
+          });
+          return;
+        }
+
         Swal.fire({
           title: 'Sucesso!',
           text: (this.tournament.tournament_type === TournamentType.SWISS) ? 'Rodada emparceirada com sucesso!' : 'Torneio emparceirado com sucesso!',

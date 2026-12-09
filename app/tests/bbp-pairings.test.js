@@ -103,3 +103,26 @@ test('com o bbpPairings o emparceiramento é reproduzível (mesmos dados, mesmas
   assert.deepEqual(first[0].slice(0, 4), ['Jogador 00-Jogador 04', 'Jogador 05-Jogador 01', 'Jogador 02-Jogador 06', 'Jogador 07-Jogador 03']);
   assert.equal(first[0][4], 'Jogador 08-bye');
 });
+
+test('sem o motor da FIDE, a rodada sai com aviso para o árbitro', async () => {
+  const T = await createTournament(c, event.uuid, { rounds_number: 2 });
+  const cat = await defaultCategory(c, T);
+  for (const name of ['A', 'B', 'C', 'D']) await c.players.create(null, T, { name, category_uuid: cat });
+  bbp.setEnabled(false);
+  try {
+    const g = await c.rounds.generateRound(null, T);
+    assert.equal(g.ok, 1, g.message);
+    assert.match(g.warning, /não é o Sistema Holandês/);
+  } finally {
+    bbp.setEnabled(true);
+  }
+});
+
+test('com o motor da FIDE, a rodada sai sem aviso', { skip }, async () => {
+  const T = await createTournament(c, event.uuid, { rounds_number: 2 });
+  const cat = await defaultCategory(c, T);
+  for (const name of ['A', 'B', 'C', 'D']) await c.players.create(null, T, { name, category_uuid: cat });
+  const g = await c.rounds.generateRound(null, T);
+  assert.equal(g.ok, 1, g.message);
+  assert.equal(g.warning, undefined);
+});

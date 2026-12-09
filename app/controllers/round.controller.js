@@ -518,8 +518,8 @@ async function generateRoundSwiss(tournament){
 
         if(tournament.rounds_number > last_round.round.number){
           let bbp = await pairWithBbp(tournament, last_round.round.number + 1);
-          if (bbp) return bbp;
-          return await generateAnotherRoundSwiss(tournament, last_round);
+          if (!bbp.fallback) return bbp;
+          return withFallbackWarning(await generateAnotherRoundSwiss(tournament, last_round), bbp.fallback);
         }else{
           return {ok:0,error:1,message:"O torneio conforme configuração não permite novas rodadas."};
         }
@@ -528,8 +528,8 @@ async function generateRoundSwiss(tournament){
       }
     }else{
       let bbp = await pairWithBbp(tournament, 1);
-      if (bbp) return bbp;
-      return await generateFirstRoundSwiss(tournament);
+      if (!bbp.fallback) return bbp;
+      return withFallbackWarning(await generateFirstRoundSwiss(tournament), bbp.fallback);
     }
   }
   return {ok:0,error:1,message:"Erro desconhecido"};
@@ -787,15 +787,31 @@ function noPairingResult(round_number) {
   };
 }
 
+const FALLBACK_ENGINE = "Foi usado o emparceiramento alternativo do programa, que respeita as regras obrigatórias (sem revanche, um bye por jogador, sem 3 cores iguais seguidas) mas não é o Sistema Holandês da FIDE.";
+
+// Junta ao resultado do emparceiramento alternativo o aviso de que o motor da
+// FIDE não foi usado (antes isso só ia para o console e a tela mostrava "sucesso").
+function withFallbackWarning(result, reason) {
+  if (result && result.ok === 1) {
+    result.warning = reason.concat(" ").concat(FALLBACK_ENGINE);
+  }
+  return result;
+}
+
 // Emparceira a rodada pelo bbpPairings (Sistema Holandês da FIDE, C.04.3).
 // Devolve o resultado de saveSwissPairings, a mensagem de "sem emparceiramento
-// possível", ou null quando o motor não está disponível (ex.: macOS) ou falhou:
-// nesse caso o emparceiramento próprio é usado.
+// possível", ou { fallback: motivo } quando o motor não está disponível (ex.:
+// macOS) ou não pôde ser usado: nesse caso o emparceiramento próprio é usado e
+// o motivo é mostrado ao árbitro.
 async function pairWithBbp(tournament, round_number) {
-  if (!bbpPairings.isAvailable()) return null;
+  if (!bbpPairings.isAvailable()) {
+    return { fallback: "O motor de emparceiramento da FIDE (bbpPairings) não está disponível neste sistema operacional." };
+  }
 
   let players_request = await PlayersController.listFromTournament(null, tournament.uuid, tournament.ordering_sequence);
-  if (!players_request || players_request.ok !== 1 || players_request.players.length < 2) return null;
+  if (!players_request || players_request.ok !== 1 || players_request.players.length < 2) {
+    return { fallback: "Não foi possível preparar os jogadores para o motor da FIDE." };
+  }
 
   // Nº de emparceiramento: o nº inicial; sem nº inicial, a ordem do torneio.
   let start_key = (player) => (Number(player.start_number) > 0) ? Number(player.start_number) : Infinity;
@@ -807,7 +823,9 @@ async function pairWithBbp(tournament, round_number) {
   let history = new Map();
   if (round_number > 1) {
     let pairings_request = await PairingsController.listForTiebreaks(tournament.uuid, round_number - 1);
-    if (!pairings_request || pairings_request.ok !== 1) return null;
+    if (!pairings_request || pairings_request.ok !== 1) {
+      return { fallback: "Não foi possível preparar o histórico das rodadas para o motor da FIDE." };
+    }
     history = unplayedRounds.buildHistory(pairings_request.pairings, players.map(p => p.uuid), round_number - 1);
   }
 
@@ -817,7 +835,9 @@ async function pairWithBbp(tournament, round_number) {
     let round_config = (p.player.rounds_out) ? p.player.rounds_out[round_number] : null;
     if (round_config && !round_config.status) absent.set(p.uuid, Number(round_config.points) || 0);
   }
-  if (players.length - absent.size < 2) return null;
+  if (players.length - absent.size < 2) {
+    return { fallback: "Há menos de 2 jogadores presentes nesta rodada." };
+  }
 
   let result = await bbpPairings.pair({
     name: tournament.name,
@@ -830,8 +850,11 @@ async function pairWithBbp(tournament, round_number) {
   });
   if (result.ok !== 1) {
     if (result.reason === 'no_pairing') return noPairingResult(round_number);
-    if (result.reason !== 'unavailable') console.warn("bbpPairings: ".concat(result.message || result.reason).concat(" (usando o emparceiramento próprio)"));
-    return null;
+    console.warn("bbpPairings: ".concat(result.message || result.reason).concat(" (usando o emparceiramento próprio)"));
+    return { fallback: (result.reason === 'unavailable')
+      ? "O motor de emparceiramento da FIDE (bbpPairings) não está disponível neste sistema operacional."
+      : "O motor de emparceiramento da FIDE (bbpPairings) falhou (".concat(result.message || result.reason).concat(")."
+      ) };
   }
 
   // As regras obrigatórias valem também para o motor da FIDE. O Sistema Holandês
@@ -843,7 +866,11 @@ async function pairWithBbp(tournament, round_number) {
   let problem = swissRules.checkRound(rules_players, result.pairs, result.bye, { colorExempt: color_exempt });
   if (problem) {
     console.warn("bbpPairings: emparceiramento recusado (".concat(problem).concat("); usando o emparceiramento próprio."));
-    return null;
+    let last_round_colors = problem.startsWith("cor") && Number(round_number) === Number(tournament.rounds_number) && tournament.fide_color_exception !== true;
+    return { fallback: (last_round_colors)
+      ? "Nesta última rodada o Sistema Holandês usaria a exceção de cor da FIDE (um líder repetiria a cor para que os líderes joguem entre si), mas essa exceção está desligada no torneio. Para seguir a FIDE à risca, desfaça a rodada, ligue a opção \"Última rodada: seguir a exceção de cor da FIDE para os líderes\" na edição do torneio e emparceire de novo."
+      : "O emparceiramento do motor da FIDE foi recusado pela conferência das regras obrigatórias (".concat(problem).concat(")."
+      ) };
   }
 
   let by_id = new Map(players.map(p => [p.id, p.player]));

@@ -148,6 +148,47 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
     }
   }
 
+  // Arquivo TRF da FIDE até a rodada selecionada. Os dados do cabeçalho que o
+  // sistema não guarda (federação, árbitros) são pedidos aqui e lembrados no
+  // computador para a próxima exportação.
+  async exportTrf() {
+    const saved = JSON.parse(localStorage.getItem('trf_options') || '{}');
+    const escape = (v) => String(v || '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const form = await Swal.fire({
+      title: 'Exportar TRF (FIDE)',
+      html:
+        '<p style="font-size:0.9em">Resultados até a rodada ' + this.selected_round_number + '. Os campos abaixo vão no cabeçalho do arquivo (podem ficar em branco).</p>' +
+        '<input id="trf_federation" class="swal2-input" maxlength="3" placeholder="Federação (ex.: BRA)" value="' + escape(saved.federation) + '">' +
+        '<input id="trf_city" class="swal2-input" placeholder="Cidade (padrão: local do evento)" value="' + escape(saved.city) + '">' +
+        '<input id="trf_chief" class="swal2-input" placeholder="Árbitro principal" value="' + escape(saved.chief_arbiter) + '">' +
+        '<input id="trf_deputy" class="swal2-input" placeholder="Árbitro adjunto" value="' + escape(saved.deputy_arbiter) + '">',
+      showCancelButton: true,
+      confirmButtonText: 'Salvar arquivo',
+      cancelButtonText: 'Cancelar',
+      focusConfirm: false,
+      preConfirm: () => ({
+        federation: (document.getElementById('trf_federation') as HTMLInputElement).value.trim().toUpperCase(),
+        city: (document.getElementById('trf_city') as HTMLInputElement).value.trim(),
+        chief_arbiter: (document.getElementById('trf_chief') as HTMLInputElement).value.trim(),
+        deputy_arbiter: (document.getElementById('trf_deputy') as HTMLInputElement).value.trim(),
+      }),
+    });
+    if (!form.isConfirmed) return;
+    localStorage.setItem('trf_options', JSON.stringify(form.value));
+    this.is_requesting_emmiter.emit(true);
+    let result;
+    try {
+      result = await this.electronService.ipcRenderer.invoke("controller.standings.exportTrf", this.internal_tournament.uuid, this.selected_round_number, form.value);
+    } finally {
+      this.is_requesting_emmiter.emit(false);
+    }
+    if (result && result.ok === 1) {
+      Swal.fire({ title: 'Arquivo salvo', text: result.file_path, icon: 'success' });
+    } else if (result && !result.canceled) {
+      Swal.fire({ title: 'Erro', text: result.message || 'Não foi possível exportar o TRF.', icon: 'error' });
+    }
+  }
+
   async printPrizes() {
     this.is_requesting_emmiter.emit(true);
     try {

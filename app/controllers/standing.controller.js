@@ -17,6 +17,8 @@ const TournamentsController = require("./tournament.controller");
 const PairingsController = require("./pairing.controller");
 const crosstableHelper = require("../helpers/crosstable.helper");
 const prizeHelper = require("../helpers/prize.helper");
+const trfExport = require("../helpers/trf-export.helper");
+const { dialog, BrowserWindow } = require("electron");
 
 let pdf_func;
 
@@ -38,6 +40,8 @@ module.exports.setEvents = (ipcMain, generateAndOpenPdf) => {
   ipcMain.handle('controller.standings.generateReport', generateReport)
   ipcMain.handle('controller.standings.crosstable', crosstable)
   ipcMain.handle('controller.standings.prizes', prizes)
+  ipcMain.handle('controller.standings.trf', trf)
+  ipcMain.handle('controller.standings.exportTrf', exportTrf)
   ipcMain.handle('controller.standings.generatePrizesReport', generatePrizesReport)
   ipcMain.handle('controller.standings.generateCrosstableReport', generateCrosstableReport)
 }
@@ -460,3 +464,44 @@ async function generatePrizesReport(e, tournament_uuid, round_number) {
 }
 
 module.exports.prizes = prizes;
+
+// Arquivo TRF da FIDE com os resultados até a rodada (ver helpers/trf-export.helper.js).
+// options: { federation, city, chief_arbiter, deputy_arbiter }
+async function trf(e, tournament_uuid, round_number, options = {}) {
+  const tournament_request = await TournamentsController.get(null, tournament_uuid);
+  if (!tournament_request || tournament_request.ok !== 1) return { ok: 0, error: 1, message: "Torneio não encontrado." };
+  const standings_request = await listFromRoundNumber(null, tournament_uuid, Number(round_number));
+  if (!standings_request || standings_request.ok !== 1) return { ok: 0, error: 1, message: "Classificação da rodada não encontrada." };
+  const pairings_request = await PairingsController.listForTiebreaks(tournament_uuid, Number(round_number));
+  if (!pairings_request || pairings_request.ok !== 1) return pairings_request;
+  try {
+    const content = trfExport.build({
+      tournament: tournament_request.tournament,
+      standings: standings_request.standings,
+      pairings: pairings_request.pairings,
+      round_count: Number(round_number),
+      options: options || {},
+    });
+    return { ok: 1, error: 0, trf: content };
+  } catch (error) {
+    return { ok: 0, error: 1, message: "Não foi possível gerar o TRF: " + error.message + "." };
+  }
+}
+
+async function exportTrf(e, tournament_uuid, round_number, options = {}) {
+  const result = await trf(null, tournament_uuid, round_number, options);
+  if (result.ok !== 1) return result;
+  const win = (e && e.sender && BrowserWindow.fromWebContents(e.sender)) || BrowserWindow.getFocusedWindow();
+  const dialog_options = {
+    title: "Salvar arquivo TRF da FIDE",
+    defaultPath: "torneio-rodada-".concat(round_number).concat(".trf"),
+    filters: [{ name: "Arquivo TRF da FIDE", extensions: ["trf", "txt"] }],
+    properties: ["createDirectory"],
+  };
+  const save_request = win ? await dialog.showSaveDialog(win, dialog_options) : await dialog.showSaveDialog(dialog_options);
+  if (save_request.canceled || !save_request.filePath) return { ok: 0, error: 0, canceled: 1 };
+  await fs.promises.writeFile(save_request.filePath, result.trf, "ascii");
+  return { ok: 1, error: 0, file_path: save_request.filePath };
+}
+
+module.exports.trf = trf;

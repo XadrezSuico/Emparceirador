@@ -21,8 +21,10 @@ const Pairings = database.define('pairings', {
     type: Sequelize.UUID,
     allowNull: false
   },
+  // Decimal: empate vale 0,5. Antes era INTEGER e só funcionava porque o
+  // SQLite aceita 0,5 numa coluna INTEGER; bancos antigos continuam válidos.
   player_a_result: {
-    type: Sequelize.INTEGER,
+    type: Sequelize.FLOAT,
     allowNull: true
   },
   player_a_wo: {
@@ -35,8 +37,10 @@ const Pairings = database.define('pairings', {
     type: Sequelize.UUID,
     allowNull: true
   },
+  // Decimal: empate vale 0,5. Antes era INTEGER e só funcionava porque o
+  // SQLite aceita 0,5 numa coluna INTEGER; bancos antigos continuam válidos.
   player_b_result: {
-    type: Sequelize.INTEGER,
+    type: Sequelize.FLOAT,
     allowNull: true
   },
   player_b_wo: {

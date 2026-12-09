@@ -264,6 +264,10 @@
               </td>
               <td>
                 <button class="btn btn-outline-primary btn-functions" (click)="get(playerForm,player.uuid)">Editar</button>
+                @if (canWithdraw()) {
+                  <button class="btn btn-outline-warning btn-functions" (click)="showWithdrawModal(player)"
+                    title="Tira o jogador das próximas rodadas (0 ponto); ele continua na classificação">Retirar</button>
+                }
                 <button class="btn btn-outline-danger btn-functions" (click)="showRemoveModal(player)">Apagar</button>
               </td>
             </tr>

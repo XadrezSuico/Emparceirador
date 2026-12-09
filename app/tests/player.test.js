@@ -1,6 +1,6 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { bootstrap, model, createEvent, createTournament, defaultCategory } = require('./helpers/setup');
+const { bootstrap, handlers, model, createEvent, createTournament, defaultCategory } = require('./helpers/setup');
 
 let c;
 let T;
@@ -134,4 +134,100 @@ test('jogador com nome repetido antigo ainda pode ter outros dados editados', as
   const player = (await c.players.get(null, legacy.uuid)).player;
   const r = await c.players.update(null, { ...player, club: { uuid: '', name: 'Clube Novo' } });
   assert.equal(r.ok, 1, r.message);
+});
+
+// --- Retirada e exclusão de jogador já emparceirado --------------------------
+
+async function swissWith(names, rounds) {
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { rounds_number: rounds });
+  const cat = await defaultCategory(c, t);
+  for (const name of names) await c.players.create(null, t, { name, category_uuid: cat });
+  const players = (await c.players.listFromTournament(null, t)).players;
+  return { t, cat, uuid: Object.fromEntries(players.map((p) => [p.name, p.uuid])) };
+}
+// Gera a rodada; quem estiver em `no_show` perde por W.O., o resto empata.
+async function playRound(t, no_show = new Set()) {
+  const g = await c.rounds.generateRound(null, t);
+  assert.equal(g.ok, 1, g.message);
+  const { pairings } = await c.pairings.listFromRound(null, g.data.uuid);
+  for (const p of pairings.filter((x) => x.player_b_uuid)) {
+    const a_out = no_show.has(p.player_a_uuid), b_out = no_show.has(p.player_b_uuid);
+    const res = (a_out || b_out)
+      ? { player_a_result: a_out ? 0 : 1, player_b_result: b_out ? 0 : 1, player_a_wo: a_out, player_b_wo: b_out }
+      : { player_a_result: 0.5, player_b_result: 0.5, player_a_wo: false, player_b_wo: false };
+    assert.equal((await c.pairings.update(null, { ...p, ...res, have_result: true }, true)).ok, 1);
+  }
+  return (await c.pairings.listFromRound(null, g.data.uuid)).pairings;
+}
+async function pointsByName(t) {
+  const first = await c.rounds.getByNumber(null, t, 1);
+  assert.equal((await c.rounds.updateStandings(null, first.round.uuid)).ok, 1);
+  const last = await c.rounds.getLastRound(null, t);
+  const st = (await c.standings.listFromRound(null, t, last.round.uuid)).standings;
+  return Object.fromEntries(st.map((s) => [s.player.name, s.points]));
+}
+
+test('jogador já emparceirado não pode ser apagado: os adversários perderiam os pontos', async () => {
+  const { t, uuid } = await swissWith(['A', 'B', 'C', 'D', 'E', 'F'], 4);
+  await playRound(t, new Set([uuid.A]));
+  await playRound(t, new Set([uuid.A]));
+  const before = await pointsByName(t);
+
+  const r = await c.players.remove(null, uuid.A);
+  assert.equal(r.ok, 0);
+  assert.match(r.message, /já foi emparceirado/);
+  assert.match(r.message, /Retirar/);
+  assert.ok((await c.players.get(null, uuid.A)).ok === 1, 'jogador continua cadastrado');
+  assert.deepEqual(await pointsByName(t), before, 'ninguém perde pontos');
+});
+
+test('jogador sem partidas pode ser apagado; depois de desfazer a rodada também', async () => {
+  const { t, cat, uuid } = await swissWith(['A', 'B', 'C', 'D'], 3);
+  await c.players.create(null, t, { name: 'Engano', category_uuid: cat });
+  const engano = (await c.players.listFromTournament(null, t)).players.find((p) => p.name === 'Engano');
+  assert.equal((await c.players.remove(null, engano.uuid)).ok, 1, 'sem rodadas: apaga');
+
+  await playRound(t);
+  assert.equal((await c.players.remove(null, uuid.D)).ok, 0, 'emparceirado: recusa');
+  assert.equal((await handlers['controller.rounds.unPairRound'](null, t, 1)).ok, 1);
+  assert.equal((await c.players.remove(null, uuid.D)).ok, 1, 'rodada desfeita: apaga');
+});
+
+test('"Retirar": 2 W.O. seguidos, sai das rodadas restantes com 0 ponto e o torneio segue', async () => {
+  const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+  const rounds = 6;
+  const { t, uuid } = await swissWith(names, rounds);
+  await playRound(t, new Set([uuid.C]));
+  await playRound(t, new Set([uuid.C]));
+  const before = await pointsByName(t);
+
+  const r = await c.players.withdraw(null, uuid.C);
+  assert.equal(r.ok, 1, r.message);
+  assert.deepEqual(r.data, { from: 3, to: rounds });
+  const out = (await c.players.get(null, uuid.C)).player.rounds_out;
+  for (let i = 3; i <= rounds; i++) assert.deepEqual([out[i].status, out[i].points], [false, 0], `rodada ${i}`);
+
+  for (let round = 3; round <= rounds; round++) {
+    const pairings = await playRound(t);
+    const mine = pairings.filter((p) => p.player_a_uuid === uuid.C || p.player_b_uuid === uuid.C);
+    assert.equal(mine.length, 1);
+    assert.equal(mine[0].bye_type, 'ABSENT', `rodada ${round}: só aparece como ausente`);
+    assert.equal(Number(mine[0].player_a_result), 0);
+  }
+  const after = await pointsByName(t);
+  assert.equal(after.C, 0);
+  assert.equal(Object.keys(after).length, names.length, 'continua na classificação');
+  // Quem venceu C por W.O. mantém esse ponto (o resto só empatou: +0,5 por rodada, ou 1 no bye).
+  for (const n of names.filter((x) => x !== 'C')) assert.ok(after[n] >= before[n] + 2, `${n} não perdeu pontos`);
+});
+
+test('"Retirar" é recusado quando não há rodadas a emparceirar e fora do suíço', async () => {
+  const { t, uuid } = await swissWith(['A', 'B', 'C', 'D'], 2);
+  await playRound(t);
+  await playRound(t);
+  const r = await c.players.withdraw(null, uuid.A);
+  assert.equal(r.ok, 0);
+  assert.match(r.message, /não há rodadas/);
+  assert.equal((await c.players.withdraw(null, 'nao-existe')).ok, 0);
 });

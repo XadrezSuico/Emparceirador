@@ -264,6 +264,61 @@ export class PlayersTournamentComponent implements OnInit {
     }
   }
 
+  // "Retirar" só faz sentido no suíço, depois da 1ª rodada e enquanto houver
+  // rodadas a emparceirar.
+  canWithdraw(): boolean {
+    let last = Number(this.last_round_number) || 0;
+    return !!this.tournament && this.tournament.tournament_type === 'SWISS'
+      && last > 0 && last < Number(this.tournament.rounds_number);
+  }
+
+  showWithdrawModal(player){
+    let from = (Number(this.last_round_number) || 0) + 1;
+    let to = Number(this.tournament.rounds_number);
+    let rounds = (from === to) ? "da rodada ".concat(String(from)) : "das rodadas ".concat(String(from)).concat(" a ").concat(String(to));
+    Swal.fire({
+      title: 'Retirar do torneio',
+      html: "Retirar o jogador '".concat(player.name).concat(" (No. ").concat(player.start_number).concat(")' ")
+        .concat(rounds).concat("?<br><br>Ele não será mais emparceirado e recebe 0 ponto nessas rodadas. ")
+        .concat("Os resultados já lançados e os pontos dos adversários não mudam, e ele continua na classificação.<br><br>")
+        .concat("Para desfazer, edite o jogador e marque de novo as rodadas em \"Rodadas Habilitadas para Este Jogador\"."),
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#3085d6',
+      cancelButtonColor: '#d33',
+      confirmButtonText: 'Retirar',
+      cancelButtonText: 'Cancelar'
+    })
+    .then((result) => {
+      if (result.isConfirmed) {
+        this.withdraw(player.uuid);
+      }
+    })
+  }
+  async withdraw(uuid){
+    let retorno = await this.electronService.ipcRenderer.invoke("controller.players.withdraw", uuid);
+    if(retorno.ok === 1){
+      Swal.fire({
+        title: 'Sucesso!',
+        text: 'Jogador retirado das próximas rodadas.',
+        icon: 'success',
+        confirmButtonText: 'Fechar',
+        toast: true,
+        position: 'top-right',
+        timer: 3000,
+        timerProgressBar: true,
+      });
+      this.list();
+    }else{
+      Swal.fire({
+        title: 'Erro!',
+        text: retorno.message,
+        icon: 'error',
+        confirmButtonText: 'Fechar'
+      });
+    }
+  }
+
   showRemoveModal(player){
     Swal.fire({
       title: 'Confirmação',

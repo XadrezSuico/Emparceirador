@@ -9,6 +9,8 @@ const Players = require('../models/player.model');
 const Tournaments = require('../models/tournament.model');
 const Categories = require('../models/category.model');
 const Standings = require('../models/standing.model');
+const Pairings = require('../models/pairing.model');
+const { Op } = require('sequelize');
 
 const CategoriesController = require('../controllers/category.controller');
 const TournamentsController = require('../controllers/tournament.controller');
@@ -36,6 +38,7 @@ module.exports.setEvents = (ipcMain, generateAndOpenPdf) => {
   ipcMain.handle('controller.players.get', get)
   ipcMain.handle('controller.players.update', update)
   ipcMain.handle('controller.players.remove', remove)
+  ipcMain.handle('controller.players.withdraw', withdraw)
   ipcMain.handle('controller.players.reorderPlayers', reorderPlayers)
   ipcMain.handle('controller.players.generateReport', generateReport)
 }
@@ -49,6 +52,7 @@ module.exports.import = Import;
 module.exports.get = get;
 module.exports.update = update;
 module.exports.remove = remove;
+module.exports.withdraw = withdraw;
 module.exports.reorderPlayers = reorderPlayers;
 module.exports.generateTemporaryTournamentInfos = generateTemporaryTournamentInfos;
 
@@ -533,11 +537,64 @@ async function getLastNumber(tournament_uuid){
   return (Number.isFinite(max)) ? max : 0;
 }
 
+// Retira o jogador do torneio (desistência, eliminação por W.O. etc.): fica de
+// fora de todas as rodadas ainda não emparceiradas, com 0 ponto, e continua na
+// classificação com o que já fez. É o mesmo que desmarcar essas rodadas em
+// "Rodadas Habilitadas para Este Jogador"; dá para desfazer por lá.
+async function withdraw(e, uuid) {
+  try {
+    let player = await Players.findByPk(uuid);
+    if (!player) return { ok: 0, error: 1, message: "Jogador não encontrado." };
+
+    let tournament_request = await TournamentsController.get(null, player.tournamentUuid);
+    if (tournament_request.ok !== 1) return { ok: 0, error: 1, message: "Torneio não encontrado." };
+    let tournament = tournament_request.tournament;
+    if (tournament.tournament_type !== "SWISS") {
+      return { ok: 0, error: 1, message: "A retirada por rodadas só existe no sistema suíço." };
+    }
+
+    let last_round_request = await RoundsController.getLastRound(null, player.tournamentUuid);
+    let from = ((last_round_request && last_round_request.ok === 1) ? Number(last_round_request.round.number) : 0) + 1;
+    let to = Number(tournament.rounds_number);
+    if (from > to) {
+      return { ok: 0, error: 1, message: "Todas as rodadas do torneio já foram emparceiradas: não há rodadas para retirar o jogador." };
+    }
+
+    let current = player.rounds_out || [];
+    let rounds_out = Array.isArray(current) ? current.slice() : Object.assign({}, current);
+    for (let i = from; i <= to; i++) {
+      rounds_out[i] = Object.assign({}, rounds_out[i] || {}, { status: false, points: 0 });
+    }
+    await Players.update({ rounds_out: rounds_out }, { where: { uuid: uuid } });
+    need_export(uuid);
+    return { ok: 1, error: 0, data: { from: from, to: to } };
+  } catch (error) {
+    console.error(error);
+    return { ok: 0, error: 1, message: errorMessage("Não foi possível retirar o jogador.", error) };
+  }
+}
+
 async function remove(e,uuid, is_delete_event = false) {
   try {
     let player = await Players.findByPk(uuid);
 
     if (player) {
+      // Apagar um jogador apaga em cascata as partidas dele, e os adversários
+      // perdiam os pontos ganhos contra ele (inclusive por W.O.). Quem já foi
+      // emparceirado sai do torneio desmarcando as rodadas restantes.
+      if (!is_delete_event) {
+        let games = await Pairings.count({
+          where: { [Op.or]: [{ player_a_uuid: uuid }, { player_b_uuid: uuid }] }
+        });
+        if (games > 0) {
+          return {
+            ok: 0, error: 1,
+            message: "Este jogador já foi emparceirado e não pode ser apagado: as partidas dele seriam apagadas junto, e os adversários perderiam os pontos ganhos contra ele. " +
+              "Para tirá-lo do torneio, use o botão \"Retirar\" (ele sai das próximas rodadas com 0 ponto e continua na classificação). " +
+              "Se ele só aparece na rodada atual, ainda sem resultados, desfaça o emparceiramento dessa rodada antes de apagar."
+          };
+        }
+      }
       let rows = await Players.destroy({
         where: {
           uuid: uuid
@@ -555,6 +612,7 @@ async function remove(e,uuid, is_delete_event = false) {
 
   } catch (error) {
       console.error(error);
+      return { ok: 0, error: 1, message: errorMessage("Não foi possível apagar o jogador.", error) };
   }
 }
 

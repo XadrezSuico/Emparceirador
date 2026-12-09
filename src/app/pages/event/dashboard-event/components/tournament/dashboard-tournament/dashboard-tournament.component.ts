@@ -107,7 +107,9 @@ export class DashboardTournamentComponent implements OnInit {
     initial_color: "WHITE",
     requested_bye_points: 0.5,
     requested_bye_max: 0,
-    requested_bye_last_rounds: 0
+    requested_bye_last_rounds: 0,
+    general_prizes: 0,
+    prize_policy: "ONE_PRIZE"
   };
 
   last_round_number:number = 0;
@@ -232,7 +234,9 @@ export class DashboardTournamentComponent implements OnInit {
           initial_color: "WHITE",
           requested_bye_points: 0.5,
           requested_bye_max: 0,
-          requested_bye_last_rounds: 0
+          requested_bye_last_rounds: 0,
+          general_prizes: 0,
+          prize_policy: "ONE_PRIZE"
         };
 
         Swal.fire({

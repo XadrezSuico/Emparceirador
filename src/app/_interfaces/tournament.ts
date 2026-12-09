@@ -23,6 +23,8 @@ export interface Tournament{
   requested_bye_points?:number;
   requested_bye_max?:number;
   requested_bye_last_rounds?:number;
+  general_prizes?:number;
+  prize_policy?:string;
 
   event_uuid?:string;
 

@@ -23,6 +23,10 @@ function nonNegativeInt(value) {
   return (Number.isFinite(n) && n > 0) ? n : 0;
 }
 module.exports.byePointsOr = byePointsOr;
+function prizePolicy(value) {
+  return (value === 'ACCUMULATE') ? 'ACCUMULATE' : 'ONE_PRIZE';
+}
+module.exports.prizePolicy = prizePolicy;
 module.exports.nonNegativeInt = nonNegativeInt;
 
 module.exports.convertToExport = async (tournament) => {
@@ -41,6 +45,8 @@ module.exports.convertToExport = async (tournament) => {
     requested_bye_points: byePointsOr(tournament.requested_bye_points, 0.5),
     requested_bye_max: nonNegativeInt(tournament.requested_bye_max),
     requested_bye_last_rounds: nonNegativeInt(tournament.requested_bye_last_rounds),
+    general_prizes: nonNegativeInt(tournament.general_prizes),
+    prize_policy: prizePolicy(tournament.prize_policy),
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     event: (tournament.event) ? await EventDTO.convertToExport(tournament.event) : null,
     event_uuid: tournament.eventUuid,
@@ -75,6 +81,8 @@ module.exports.convertToFile = async (tournament) => {
     requested_bye_points: byePointsOr(tournament.requested_bye_points, 0.5),
     requested_bye_max: nonNegativeInt(tournament.requested_bye_max),
     requested_bye_last_rounds: nonNegativeInt(tournament.requested_bye_last_rounds),
+    general_prizes: nonNegativeInt(tournament.general_prizes),
+    prize_policy: prizePolicy(tournament.prize_policy),
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     rounds: (tournament.rounds) ? await RoundDTO.convertToExportList(tournament.rounds) : [],
   }

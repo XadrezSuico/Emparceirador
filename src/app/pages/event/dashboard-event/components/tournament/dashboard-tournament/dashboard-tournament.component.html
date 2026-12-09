@@ -180,6 +180,26 @@
                         </small>
                       </div>
                       <div class="form-group">
+                        <label for="general_prizes">Premiação:</label>
+                        <div class="row">
+                          <div class="col-md-4">
+                            <input type="number" min="0" step="1" name="general_prizes" id="general_prizes" class="form-control"
+                              [(ngModel)]="tournament_edit.general_prizes" title="Prêmios da classificação geral" />
+                            <small class="form-text text-muted">prêmios na classificação geral</small>
+                          </div>
+                          <div class="col-md-8">
+                            <select name="prize_policy" id="prize_policy" class="form-select" [(ngModel)]="tournament_edit.prize_policy">
+                              <option value="ONE_PRIZE">cada jogador recebe um prêmio só</option>
+                              <option value="ACCUMULATE">prêmios acumulam (geral e categoria)</option>
+                            </select>
+                          </div>
+                        </div>
+                        <small class="form-text text-muted">
+                          Os prêmios de cada categoria ficam na aba Categorias. Com “um prêmio só”, quem é premiado na
+                          classificação geral sai da lista da sua categoria e o seguinte sobe.
+                        </small>
+                      </div>
+                      <div class="form-group">
                         <label for="initial_color">Cor do nº 1 na 1ª rodada:</label>
                         <select name="initial_color" id="initial_color" class="form-select"
                           [(ngModel)]="tournament_edit.initial_color" [disabled]="last_round_number > 0">

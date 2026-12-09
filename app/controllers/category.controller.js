@@ -5,6 +5,7 @@ const { ipcMain } = require('electron');
 const { afterCommit } = require('../db/transaction');
 
 const { uuid } = require('uuidv4');
+const CategoryDTO = require('../dto/category.dto');
 
 const dateHelper = require("../helpers/date.helper");
 
@@ -70,6 +71,7 @@ async function create(event, tournament_uuid, category, is_import = false){
       let resultadoCreate = await Categories.create({
         name: category.name,
         abbr: category.abbr,
+        prizes: CategoryDTO.prizesCount(category.prizes),
 
         tournamentUuid: tournament_uuid,
       })
@@ -87,6 +89,7 @@ async function Import(event, tournament_uuid, category) {
       uuid: (category.uuid) ? category.uuid : uuid(),
       name: category.name,
       abbr: category.abbr,
+      prizes: CategoryDTO.prizesCount(category.prizes),
 
       tournamentUuid: tournament_uuid,
     })
@@ -107,6 +110,7 @@ async function listAll() {
         uuid: category.uuid,
         name: category.name,
         abbr: category.abbr,
+        prizes: CategoryDTO.prizesCount(category.prizes),
 
         tournament_uuid: category.tournamentUuid,
       };
@@ -133,6 +137,7 @@ async function listFromTournament(event,tournament_uuid) {
         uuid: category.uuid,
         name: category.name,
         abbr: category.abbr,
+        prizes: CategoryDTO.prizesCount(category.prizes),
 
         tournament_uuid: category.tournamentUuid,
       };
@@ -155,6 +160,7 @@ async function get(e,uuid) {
         uuid: category.uuid,
         name: category.name,
         abbr: category.abbr,
+        prizes: CategoryDTO.prizesCount(category.prizes),
 
         tournament_uuid: category.tournamentUuid,
       };
@@ -175,6 +181,7 @@ async function update(e,category){
       let resultado = await Categories.update({
         name: category.name,
         abbr: category.abbr,
+        prizes: CategoryDTO.prizesCount(category.prizes),
       },{
         where:{
           uuid:category.uuid

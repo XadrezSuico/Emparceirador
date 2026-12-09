@@ -16,6 +16,7 @@ const RoundsController = require("./round.controller");
 const TournamentsController = require("./tournament.controller");
 const PairingsController = require("./pairing.controller");
 const crosstableHelper = require("../helpers/crosstable.helper");
+const prizeHelper = require("../helpers/prize.helper");
 
 let pdf_func;
 
@@ -36,6 +37,8 @@ module.exports.setEvents = (ipcMain, generateAndOpenPdf) => {
 
   ipcMain.handle('controller.standings.generateReport', generateReport)
   ipcMain.handle('controller.standings.crosstable', crosstable)
+  ipcMain.handle('controller.standings.prizes', prizes)
+  ipcMain.handle('controller.standings.generatePrizesReport', generatePrizesReport)
   ipcMain.handle('controller.standings.generateCrosstableReport', generateCrosstableReport)
 }
 
@@ -432,3 +435,28 @@ async function generateCrosstableReport(e, tournament_uuid, round_number) {
 }
 
 module.exports.crosstable = crosstable;
+
+// Premiação a partir da classificação da rodada (ver helpers/prize.helper.js).
+async function prizes(e, tournament_uuid, round_number) {
+  const tournament_request = await TournamentsController.get(null, tournament_uuid);
+  if (!tournament_request || tournament_request.ok !== 1) return { ok: 0, error: 1, message: "Torneio não encontrado." };
+  const tournament = tournament_request.tournament;
+  const standings_request = await listFromRoundNumber(null, tournament_uuid, Number(round_number));
+  if (!standings_request || standings_request.ok !== 1) return { ok: 0, error: 1, message: "Classificação da rodada não encontrada." };
+  const result = prizeHelper.build({
+    standings: standings_request.standings,
+    categories: tournament.categories,
+    general_prizes: tournament.general_prizes,
+    prize_policy: tournament.prize_policy,
+  });
+  return { ok: 1, error: 0, prizes: result };
+}
+
+async function generatePrizesReport(e, tournament_uuid, round_number) {
+  const round_request = await RoundsController.getByNumber(null, tournament_uuid, round_number);
+  if (!round_request || round_request.ok !== 1) return round_request;
+  await pdf_func("print/tournament/".concat(tournament_uuid).concat("/prizes/").concat(round_request.round.uuid));
+  return { ok: 1, error: 0 };
+}
+
+module.exports.prizes = prizes;

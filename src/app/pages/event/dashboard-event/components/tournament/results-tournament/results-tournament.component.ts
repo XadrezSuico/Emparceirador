@@ -148,6 +148,15 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
     }
   }
 
+  async printPrizes() {
+    this.is_requesting_emmiter.emit(true);
+    try {
+      await this.electronService.ipcRenderer.invoke("controller.standings.generatePrizesReport", this.internal_tournament.uuid, this.selected_round_number);
+    } finally {
+      this.is_requesting_emmiter.emit(false);
+    }
+  }
+
   async printReport() {
     this.is_requesting_emmiter.emit(true);
 

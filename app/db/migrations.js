@@ -38,6 +38,10 @@ const MIGRATIONS = [
   { table: 'tournaments', column: 'requested_bye_points', definition: { type: Sequelize.FLOAT, allowNull: false, defaultValue: 0 } },
   { table: 'tournaments', column: 'requested_bye_max', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
   { table: 'tournaments', column: 'requested_bye_last_rounds', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
+  // Premiação.
+  { table: 'tournaments', column: 'general_prizes', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
+  { table: 'tournaments', column: 'prize_policy', definition: { type: Sequelize.STRING, allowNull: false, defaultValue: 'ONE_PRIZE' } },
+  { table: 'categories', column: 'prizes', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
   { table: 'players', column: 'title', definition: { type: Sequelize.STRING, allowNull: true } },
   { table: 'players', column: 'federation', definition: { type: Sequelize.STRING, allowNull: true } },
   { table: 'players', column: 'sex', definition: { type: Sequelize.STRING, allowNull: true } },

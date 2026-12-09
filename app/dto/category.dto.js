@@ -1,8 +1,16 @@
+// Quantidade de prêmios: inteiro >= 0.
+function prizesCount(value) {
+  const n = Math.floor(Number(value));
+  return (Number.isFinite(n) && n > 0) ? n : 0;
+}
+module.exports.prizesCount = prizesCount;
+
 module.exports.convertToExport = async (category) => {
   return {
     uuid: category.uuid,
     name: category.name,
     abbr: category.abbr,
+    prizes: prizesCount(category.prizes),
   }
 }
 

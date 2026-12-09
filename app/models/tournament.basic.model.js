@@ -83,6 +83,19 @@ const Tournaments = database.define('tournaments', {
     type: Sequelize.INTEGER,
     defaultValue: 0,
     allowNull: false
+  },
+  // Premiação (ver helpers/prize.helper.js): prêmios da classificação geral e
+  // se um jogador pode receber mais de um prêmio ("ACCUMULATE") ou não
+  // ("ONE_PRIZE": o da classificação geral tem prioridade).
+  general_prizes: {
+    type: Sequelize.INTEGER,
+    defaultValue: 0,
+    allowNull: false
+  },
+  prize_policy: {
+    type: Sequelize.STRING,
+    defaultValue: "ONE_PRIZE",
+    allowNull: false
   }
 })
 

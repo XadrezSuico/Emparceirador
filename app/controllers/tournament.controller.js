@@ -94,6 +94,8 @@ async function create(event, event_uuid, tournament, is_import = false){
         requested_bye_points: TournamentDTO.byePointsOr(tournament.requested_bye_points, 0.5),
         requested_bye_max: TournamentDTO.nonNegativeInt(tournament.requested_bye_max),
         requested_bye_last_rounds: TournamentDTO.nonNegativeInt(tournament.requested_bye_last_rounds),
+        general_prizes: TournamentDTO.nonNegativeInt(tournament.general_prizes),
+        prize_policy: TournamentDTO.prizePolicy(tournament.prize_policy),
       })
 
       // A categoria é obrigatória para o jogador: todo torneio nasce com "Absoluto".
@@ -126,6 +128,8 @@ async function Import(event, event_uuid, tournament, is_import = false) {
       requested_bye_points: TournamentDTO.byePointsOr(tournament.requested_bye_points, 0.5),
       requested_bye_max: TournamentDTO.nonNegativeInt(tournament.requested_bye_max),
       requested_bye_last_rounds: TournamentDTO.nonNegativeInt(tournament.requested_bye_last_rounds),
+      general_prizes: TournamentDTO.nonNegativeInt(tournament.general_prizes),
+      prize_policy: TournamentDTO.prizePolicy(tournament.prize_policy),
     })
 
 
@@ -254,6 +258,8 @@ async function updateSteps(uuid, tournament){
     requested_bye_points: TournamentDTO.byePointsOr(tournament.requested_bye_points, 0.5),
     requested_bye_max: TournamentDTO.nonNegativeInt(tournament.requested_bye_max),
     requested_bye_last_rounds: TournamentDTO.nonNegativeInt(tournament.requested_bye_last_rounds),
+    general_prizes: TournamentDTO.nonNegativeInt(tournament.general_prizes),
+    prize_policy: TournamentDTO.prizePolicy(tournament.prize_policy),
   },{
     where:{
       uuid:uuid

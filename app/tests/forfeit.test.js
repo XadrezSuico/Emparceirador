@@ -18,11 +18,13 @@ test('migração adiciona as colunas novas em banco antigo, com os padrões', as
   await legacy.query('CREATE TABLE tournaments (uuid TEXT PRIMARY KEY, name TEXT NOT NULL)');
   await legacy.query('CREATE TABLE pairings (uuid TEXT PRIMARY KEY, number INTEGER NOT NULL)');
   await legacy.query('CREATE TABLE players (uuid TEXT PRIMARY KEY, name TEXT NOT NULL)');
+  await legacy.query('CREATE TABLE categories (uuid TEXT PRIMARY KEY, name TEXT NOT NULL)');
   await legacy.query("INSERT INTO tournaments (uuid, name) VALUES ('t1', 'Antigo')");
   await legacy.query("INSERT INTO pairings (uuid, number) VALUES ('p1', 1)");
 
   assert.deepEqual(await runMigrations(legacy), ['tournaments.forfeit_win_points', 'tournaments.bye_points', 'tournaments.fide_color_exception', 'tournaments.initial_color',
     'tournaments.requested_bye_points', 'tournaments.requested_bye_max', 'tournaments.requested_bye_last_rounds',
+    'tournaments.general_prizes', 'tournaments.prize_policy', 'categories.prizes',
     'players.title', 'players.federation', 'players.sex', 'pairings.bye_type']);
   const [legacy_bye] = await legacy.query("SELECT requested_bye_points FROM tournaments WHERE uuid = 't1'");
   assert.equal(legacy_bye[0].requested_bye_points, 0, 'torneios antigos: bye pedido sugere 0 ponto, como antes');

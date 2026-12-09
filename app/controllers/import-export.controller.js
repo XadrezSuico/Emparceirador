@@ -220,8 +220,10 @@ async function export_event(event_uuid){
         state.again = false;
         try {
           await exportEventNow(event_uuid);
+          exportSucceeded(event_uuid);
         } catch (error) {
           console.error(error);
+          exportFailed(event_uuid, error);
         }
       }
     } finally {
@@ -229,6 +231,44 @@ async function export_event(event_uuid){
     }
   })();
   return state.promise;
+}
+
+// Falhas ao gravar o arquivo do evento (pen drive removido, pasta sem
+// permissão, disco cheio). Antes só iam para o console: o árbitro achava que o
+// arquivo estava atualizado. O banco do programa continua com os dados; o aviso
+// aparece na 1ª falha, repete no máximo a cada 5 minutos enquanto continuar
+// falhando, e some com um aviso de "voltou a gravar".
+const EXPORT_FAILURE_REPEAT_MS = 5 * 60 * 1000;
+const export_failures = new Map();
+
+function notifyVisibleWindows(channel, payload) {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && win.isVisible()) win.webContents.send(channel, payload);
+  }
+}
+
+async function exportFailed(event_uuid, error) {
+  const now = Date.now();
+  const last = export_failures.get(event_uuid);
+  if (last && now - last.notified_at < EXPORT_FAILURE_REPEAT_MS) return;
+  export_failures.set(event_uuid, { notified_at: now });
+  let file_path = null;
+  try {
+    const event_request = await EventsController.get(null, event_uuid);
+    if (event_request && event_request.ok === 1) file_path = event_request.event.file_path;
+  } catch (e) { /* só para a mensagem */ }
+  notifyVisibleWindows("controllers.events.export.error", {
+    message: "Não foi possível gravar o arquivo do evento"
+      .concat((file_path) ? " em \"".concat(file_path).concat("\"") : "")
+      .concat(". Os dados continuam salvos no programa, mas o arquivo não está atualizado. Confira se o pen drive ou a pasta ainda estão acessíveis; o programa tenta de novo a cada alteração.")
+      .concat((error && error.message) ? " (".concat(error.message).concat(")") : ""),
+  });
+}
+
+function exportSucceeded(event_uuid) {
+  if (!export_failures.has(event_uuid)) return;
+  export_failures.delete(event_uuid);
+  notifyVisibleWindows("controllers.events.export.ok", { message: "O arquivo do evento voltou a ser gravado normalmente." });
 }
 
 async function exportEventNow(event_uuid) {

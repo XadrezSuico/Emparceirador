@@ -2,7 +2,8 @@
 // com a interface já compilada: rode com "npm run e2e", que faz o build antes).
 //
 // Cria um evento, um torneio suíço com 5 jogadores, emparceira e lança os
-// resultados de 2 rodadas, confere a classificação, gera o PDF e o arquivo
+// resultados de 2 rodadas, tenta apagar (recusado) e retira um jogador,
+// confere a classificação, gera o PDF e o arquivo
 // exportado do evento; depois importa esse arquivo num perfil novo.
 // Cada execução usa uma pasta de dados temporária: o banco real não é tocado.
 import { ElectronApplication, Page, _electron as electron } from 'playwright';
@@ -34,7 +35,14 @@ async function confirmSwal(win: Page): Promise<string> {
   await button.waitFor({ state: 'visible', timeout: 20000 });
   const text = (await win.locator('.swal2-title, .swal2-html-container').allInnerTexts()).join(' | ');
   await button.click();
-  await button.waitFor({ state: 'hidden' });
+  // Fechou, ou abriu outro aviso em seguida (o SweetAlert reaproveita o mesmo botão).
+  await win.waitForFunction(previous => {
+    const b = document.querySelector('.swal2-confirm') as HTMLElement | null;
+    if (!b || b.offsetParent === null) return true;
+    const now = Array.from(document.querySelectorAll('.swal2-title, .swal2-html-container'))
+      .map(e => (e as HTMLElement).innerText).join(' | ');
+    return now !== previous;
+  }, text);
   return text;
 }
 
@@ -134,6 +142,18 @@ test.describe.serial('Fluxo completo de um torneio', () => {
       // Ninguém recebe bye duas vezes.
       expect(new Set(byes).size, 'byes: ' + byes.join(', ')).toBe(ROUNDS);
 
+      // Jogador já emparceirado: "Apagar" é recusado (os adversários perderiam
+      // pontos) e "Retirar" tira o jogador da rodada que falta.
+      await win.getByText('Jogadores', { exact: false }).first().click();
+      const evaRow = win.locator('table.table tbody tr', { hasText: 'Eva' });
+      await evaRow.getByRole('button', { name: 'Apagar' }).click();
+      expect(await confirmSwal(win)).toContain('remover o jogador');
+      expect(await confirmSwal(win)).toContain('já foi emparceirado');
+      await expect(evaRow).toHaveCount(1);
+      await evaRow.getByRole('button', { name: 'Retirar' }).click();
+      expect(await confirmSwal(win)).toContain('da rodada 3');
+      expect(await confirmSwal(win)).toContain('retirado');
+
       // Classificação
       await win.getByRole('tab', { name: 'Resultados' }).click();
       await expect(win.getByRole('button', { name: 'Imprimir Relatório' })).toBeVisible();
@@ -151,9 +171,12 @@ test.describe.serial('Fluxo completo de um torneio', () => {
       await expect.poll(() => {
         if (!FS.existsSync(exported)) return 'sem arquivo';
         const tournament = JSON.parse(FS.readFileSync(exported, 'utf8')).event.tournaments[0];
+        const eva = tournament.players.find((p: any) => p.name === 'Eva');
+        const out = eva && eva.rounds_out && eva.rounds_out[3];
         return [tournament.players.length, tournament.rounds.length,
-          tournament.rounds.map((r: any) => r.pairings.filter((p: any) => p.have_result).length).join(',')].join(' ');
-      }, { timeout: 20000 }).toBe(`${PLAYERS.length} ${ROUNDS} 3,3`);
+          tournament.rounds.map((r: any) => r.pairings.filter((p: any) => p.have_result).length).join(','),
+          out ? `rodada3=${out.status}` : 'sem rounds_out'].join(' ');
+      }, { timeout: 20000 }).toBe(`${PLAYERS.length} ${ROUNDS} 3,3 rodada3=false`);
 
       expect(errors).toEqual([]);
     } finally {

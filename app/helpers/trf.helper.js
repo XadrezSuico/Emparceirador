@@ -14,6 +14,11 @@
 //                    Pela FIDE, W.O. não conta como partida jogada (C.04.2), então
 //                    não entra no histórico de cores nem impede o reencontro.
 // Na rodada a emparceirar, "0000 - Z/H/F" marca quem não deve ser emparceirado.
+//
+// Aceleração (suíço acelerado, helpers/baku.helper.js): uma linha por jogador
+// com pontos virtuais, no formato XXA do JaVaFo/bbpPairings:
+//   "XXA", nº de emparceiramento nas colunas 5-8 e, a partir da coluna 10, um
+//   campo de 5 colunas por rodada (rodada 1 primeiro) com os pontos "pp.p".
 const { TYPE } = require('./unplayed-rounds.helper');
 
 function unplayedCode(points) {
@@ -46,7 +51,8 @@ function roundCell(entry, id_by_uuid, bye_points) {
 // next_round: número da rodada a emparceirar
 // absent: Map uuid -> pontos de quem não joga a próxima rodada
 // initial_color: cor do nº 1 na 1ª rodada, "WHITE" (padrão) ou "BLACK".
-function buildTrf({ name, rounds_number, bye_points, players, history, next_round, absent, initial_color = 'WHITE' }) {
+// acceleration: Map uuid -> [virtuais da rodada 1, da 2, ...] (opcional).
+function buildTrf({ name, rounds_number, bye_points, players, history, next_round, absent, initial_color = 'WHITE', acceleration = new Map() }) {
   const id_by_uuid = new Map(players.map(p => [p.uuid, p.id]));
   const lines = [
     '012 ' + String(name || 'Torneio').replace(/[\r\n]/g, ' ').slice(0, 80),
@@ -72,6 +78,11 @@ function buildTrf({ name, rounds_number, bye_points, players, history, next_roun
     line = line.padEnd(80) + pointsText(points) + ' ' + String(player.id).padStart(4);
     cells.forEach((cell, i) => { line = line.padEnd(91 + 10 * i) + cell; });
     lines.push(line);
+  }
+  for (const player of players) {
+    const values = acceleration.get(player.uuid);
+    if (!values || values.length === 0) continue;
+    lines.push('XXA ' + String(player.id).padStart(4) + values.map(v => ' ' + pointsText(v)).join(''));
   }
   return lines.join('\n') + '\n';
 }

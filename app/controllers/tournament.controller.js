@@ -96,6 +96,8 @@ async function create(event, event_uuid, tournament, is_import = false){
         requested_bye_last_rounds: TournamentDTO.nonNegativeInt(tournament.requested_bye_last_rounds),
         general_prizes: TournamentDTO.nonNegativeInt(tournament.general_prizes),
         prize_policy: TournamentDTO.prizePolicy(tournament.prize_policy),
+        acceleration: TournamentDTO.acceleration(tournament.acceleration),
+        double_round_robin: tournament.double_round_robin === true,
       })
 
       // A categoria é obrigatória para o jogador: todo torneio nasce com "Absoluto".
@@ -131,6 +133,9 @@ async function Import(event, event_uuid, tournament, is_import = false) {
       requested_bye_last_rounds: TournamentDTO.nonNegativeInt(tournament.requested_bye_last_rounds),
       general_prizes: TournamentDTO.nonNegativeInt(tournament.general_prizes),
       prize_policy: TournamentDTO.prizePolicy(tournament.prize_policy),
+      acceleration: TournamentDTO.acceleration(tournament.acceleration),
+      acceleration_ga_size: TournamentDTO.nonNegativeInt(tournament.acceleration_ga_size),
+      double_round_robin: tournament.double_round_robin === true,
     })
 
 
@@ -261,6 +266,9 @@ async function updateSteps(uuid, tournament){
     requested_bye_last_rounds: TournamentDTO.nonNegativeInt(tournament.requested_bye_last_rounds),
     general_prizes: TournamentDTO.nonNegativeInt(tournament.general_prizes),
     prize_policy: TournamentDTO.prizePolicy(tournament.prize_policy),
+    // Definem o emparceiramento desde a 1ª rodada: depois dela não mudam.
+    acceleration: (paired_rounds > 0) ? TournamentDTO.acceleration(current.acceleration) : TournamentDTO.acceleration(tournament.acceleration),
+    double_round_robin: (paired_rounds > 0) ? current.double_round_robin === true : tournament.double_round_robin === true,
   },{
     where:{
       uuid:uuid

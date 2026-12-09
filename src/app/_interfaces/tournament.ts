@@ -25,6 +25,11 @@ export interface Tournament{
   requested_bye_last_rounds?:number;
   general_prizes?:number;
   prize_policy?:string;
+  // Suíço acelerado: "NONE" ou "BAKU"; tamanho do grupo de cima (gravado na 1ª rodada).
+  acceleration?:string;
+  acceleration_ga_size?:number;
+  // Todos-contra-todos em turno e returno.
+  double_round_robin?:boolean;
 
   event_uuid?:string;
 

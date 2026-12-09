@@ -27,6 +27,10 @@ function prizePolicy(value) {
   return (value === 'ACCUMULATE') ? 'ACCUMULATE' : 'ONE_PRIZE';
 }
 module.exports.prizePolicy = prizePolicy;
+function acceleration(value) {
+  return (value === 'BAKU') ? 'BAKU' : 'NONE';
+}
+module.exports.acceleration = acceleration;
 module.exports.nonNegativeInt = nonNegativeInt;
 
 module.exports.convertToExport = async (tournament) => {
@@ -47,6 +51,9 @@ module.exports.convertToExport = async (tournament) => {
     requested_bye_last_rounds: nonNegativeInt(tournament.requested_bye_last_rounds),
     general_prizes: nonNegativeInt(tournament.general_prizes),
     prize_policy: prizePolicy(tournament.prize_policy),
+    acceleration: acceleration(tournament.acceleration),
+    acceleration_ga_size: nonNegativeInt(tournament.acceleration_ga_size),
+    double_round_robin: tournament.double_round_robin === true,
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     event: (tournament.event) ? await EventDTO.convertToExport(tournament.event) : null,
     event_uuid: tournament.eventUuid,
@@ -83,6 +90,9 @@ module.exports.convertToFile = async (tournament) => {
     requested_bye_last_rounds: nonNegativeInt(tournament.requested_bye_last_rounds),
     general_prizes: nonNegativeInt(tournament.general_prizes),
     prize_policy: prizePolicy(tournament.prize_policy),
+    acceleration: acceleration(tournament.acceleration),
+    acceleration_ga_size: nonNegativeInt(tournament.acceleration_ga_size),
+    double_round_robin: tournament.double_round_robin === true,
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     rounds: (tournament.rounds) ? await RoundDTO.convertToExportList(tournament.rounds) : [],
   }

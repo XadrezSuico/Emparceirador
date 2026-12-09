@@ -38,11 +38,28 @@ function bergerTable(players_count) {
   return rounds;
 }
 
+// Turno e returno (C.05, Anexo 1: "para um torneio em dois turnos recomenda-se
+// inverter a ordem das duas últimas rodadas do primeiro turno", para evitar três
+// partidas seguidas com a mesma cor). O texto não diz como fica o returno: aqui
+// ele repete as rodadas da tabela na ordem original, com as cores trocadas.
+// Assim ninguém joga três vezes seguidas com a mesma cor (conferido de 2 a 40
+// jogadores em tests/berger.test.js); repetir o primeiro turno já invertido
+// daria três cores iguais com 4 jogadores.
+function doubleBergerTable(players_count) {
+  const table = bergerTable(players_count);
+  const m = table.length;
+  const first = (m >= 2) ? [...table.slice(0, m - 2), table[m - 1], table[m - 2]] : table;
+  const second = table.map(games => games.map(([white, black]) => [black, white]));
+  return [...first, ...second];
+}
+
 // Rodadas com os jogadores (na ordem dos números de sorteio). Cada mesa é
 // [brancas, negras]; a folga (número ímpar de jogadores) é [jogador], no fim.
-function bergerRounds(players) {
+// double: turno e returno.
+function bergerRounds(players, { double = false } = {}) {
   const count = players.length;
-  return bergerTable(count).map((games) => {
+  const table = double ? doubleBergerTable(count) : bergerTable(count);
+  return table.map((games) => {
     const round = [];
     let bye = null;
     for (const [white, black] of games) {
@@ -55,4 +72,4 @@ function bergerRounds(players) {
   });
 }
 
-module.exports = { bergerTable, bergerRounds };
+module.exports = { bergerTable, doubleBergerTable, bergerRounds };

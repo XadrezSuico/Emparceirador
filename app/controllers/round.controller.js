@@ -24,6 +24,7 @@ const swissRules = require('../helpers/swiss-rules.helper');
 const unplayedRounds = require('../helpers/unplayed-rounds.helper');
 const bbpPairings = require('../helpers/bbp-pairings.helper');
 const manualPairing = require('../helpers/manual-pairing.helper');
+const baku = require('../helpers/baku.helper');
 const Pairings = require('../models/pairing.model');
 
 module.exports.setEvents = (ipcMain) => {
@@ -320,6 +321,7 @@ async function generateRound(e,tournament_uuid){
       }
     }
     let color_draw = null;
+    let acceleration_info = null;
     // Rodada, emparceiramentos e classificação são gravados juntos: se algo
     // falhar no meio, nada fica gravado (no Schüring, nenhuma das rodadas).
     let generated = await withTransaction(async () => {
@@ -343,13 +345,21 @@ async function generateRound(e,tournament_uuid){
           await Tournaments.update({ initial_color: tournament.initial_color }, { where: { uuid: tournament.uuid } });
           color_draw = "Sorteio da cor: o nº 1 começa de ".concat((tournament.initial_color === "WHITE") ? "Brancas" : "Negras").concat(" na 1ª rodada.");
         }
+        // Suíço acelerado: o grupo de cima (GA) é definido agora, com todos os
+        // inscritos; quem se inscrever depois recebe o próximo número e fica no GB.
+        if (baku.isBaku(tournament)) {
+          tournament.acceleration_ga_size = baku.groupASize(retorno_players.players.length);
+          await Tournaments.update({ acceleration_ga_size: tournament.acceleration_ga_size }, { where: { uuid: tournament.uuid } });
+          acceleration_info = "Aceleração Baku: grupo de cima com os nºs 1 a ".concat(String(tournament.acceleration_ga_size)).concat(".");
+        }
       }
       let result = (tournament.tournament_type === "SWISS")
         ? await generateRoundSwiss(tournament)
         : await generateSchuringTournament(tournament);
       return (result) ? result : { ok: 0, error: 1, message: "Não foi possível emparceirar a rodada." };
     });
-    if (generated && generated.ok === 1 && color_draw) generated.info = color_draw;
+    let infos = [color_draw, acceleration_info].filter(Boolean);
+    if (generated && generated.ok === 1 && infos.length > 0) generated.info = infos.join(" ");
     // Cópia de segurança do início da rodada (ver db/backup.js). Nunca falha o emparceiramento.
     if (generated && generated.ok === 1) {
       await backup.backupTournament(tournament, (tournament.tournament_type === "SWISS")
@@ -574,53 +584,34 @@ async function generateFirstRoundSwiss(tournament){
 
 
 
-    let total_players = players.length;
-
-    let list_one_count = 0;
-    let list_two_count = 0;
-    if(total_players % 2 === 0){
-      list_one_count = total_players/2;
-      list_two_count = total_players/2;
-    }else{
-      list_two_count = (total_players+1)/2;
-      list_one_count = total_players - list_two_count;
+    // Grupos de pontuação da 1ª rodada: um só ou, no suíço acelerado, o grupo
+    // de cima (GA, com pontos virtuais) e o de baixo. Se o GA ficar ímpar
+    // (jogador ausente), o último dele desce para o outro grupo.
+    let groups = [players];
+    if (baku.isBaku(tournament) && baku.virtualPoints(1, tournament.rounds_number) > 0) {
+      let group_a = players.filter(p => baku.inGroupA(p, tournament.acceleration_ga_size));
+      let group_b = players.filter(p => !baku.inGroupA(p, tournament.acceleration_ga_size));
+      if (group_a.length % 2 === 1) group_b.unshift(group_a.pop());
+      groups = [group_a, group_b].filter(g => g.length > 0);
     }
 
-    let list_one = [];
-    let list_two = [];
-
-    let i = 1;
-    let j = 1;
-    for(let player of players){
-      if(i <= list_one_count){
-        list_one[j++] = player;
-        if(i === list_one_count){
-          j = 1;
-        }
-        i++;
-      }else{
-        list_two[j++] = player;
-        i++;
-      }
-    }
-
+    // Em cada grupo, a metade de cima enfrenta a de baixo (1×(n/2+1), 2×(n/2+2)...).
     // Mesas ímpares: o da metade de cima fica com a cor inicial do torneio.
     let top_white_on_odd = tournament.initial_color !== "BLACK";
     let l = 0;
-    for(let k = 1; k <= list_one_count; k++){
-      let pairing = [];
-      if((k % 2 === 1) === top_white_on_odd){
-        pairing[0] = list_one[k];
-        pairing[1] = list_two[k];
-      }else{
-        pairing[0] = list_two[k];
-        pairing[1] = list_one[k];
+    let bye_player = null;
+    for (let group of groups) {
+      let half = Math.floor(group.length / 2);
+      for (let k = 0; k < half; k++) {
+        let top = group[k];
+        let bottom = group[half + k];
+        pairings[l] = ((l % 2 === 0) === top_white_on_odd) ? [top, bottom] : [bottom, top];
+        l++;
       }
-      pairings[l++] = pairing;
+      if (group.length % 2 === 1) bye_player = group[group.length - 1];
     }
-
-    if(list_one_count < list_two_count){
-      pairings[l++] = [list_two[list_one_count + 1],null];
+    if (bye_player) {
+      pairings[l++] = [bye_player, null];
     }
 
     for(let out of outs){
@@ -680,7 +671,11 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
       return { ok: 0, error: 1, message: (pairings && pairings.message) ? pairings.message : "Não foi possível carregar os emparceiramentos anteriores." };
     }
 
-    player_to_send.score = pairings.points * 2;
+    // Pontuação de emparceiramento (em meios pontos): pontos + virtuais da
+    // aceleração, se houver (helpers/baku.helper.js).
+    let virtual_points = (baku.isBaku(tournament) && baku.inGroupA(player_to_send.player, tournament.acceleration_ga_size))
+      ? baku.virtualPoints(round_number, tournament.rounds_number) : 0;
+    player_to_send.score = (pairings.points + virtual_points) * 2;
     if (!scores.includes(player_to_send.score)) {
       scores.push(player_to_send.score);
     }
@@ -863,6 +858,7 @@ async function pairWithBbp(tournament, round_number) {
     next_round: round_number,
     absent: absent,
     initial_color: tournament.initial_color,
+    acceleration: baku.accelerationTable(tournament, players.map(p => p.player), round_number),
   });
   if (result.ok !== 1) {
     if (result.reason === 'no_pairing') return noPairingResult(round_number);
@@ -1096,7 +1092,7 @@ async function generateSchuringTournament(tournament){
   }
 
   let players = [...players_request.players];
-  let robinjs_rounds = bergerRounds(players);
+  let robinjs_rounds = bergerRounds(players, { double: tournament.double_round_robin === true });
 
   // No Schüring todas as rodadas são geradas de uma vez, na mesma transação:
   // se uma falhar, as anteriores também são desfeitas.

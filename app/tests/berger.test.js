@@ -69,3 +69,50 @@ for (const n of [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) {
     }
   });
 }
+
+// --- Turno e returno ---
+const { doubleBergerTable } = require('../helpers/berger.helper');
+
+function colorSequences(rounds, n) {
+  const seq = new Map(Array.from({ length: n }, (_, i) => [i + 1, []]));
+  for (const games of rounds) {
+    for (const [white, black] of games) {
+      if (white > n || black > n) continue; // folga
+      seq.get(white).push('w');
+      seq.get(black).push('b');
+    }
+  }
+  return seq;
+}
+
+test('turno e returno: 1º turno com as duas últimas rodadas invertidas (C.05, Anexo 1)', () => {
+  const table = doubleBergerTable(6);
+  assert.equal(table.length, 10);
+  assert.deepEqual(table.slice(0, 5), [FIDE[6][0], FIDE[6][1], FIDE[6][2], FIDE[6][4], FIDE[6][3]]);
+  // Returno: rodadas da tabela na ordem original, cores trocadas.
+  assert.deepEqual(table[5], [[6, 1], [5, 2], [4, 3]]);
+});
+
+for (let n = 2; n <= 40; n++) {
+  test(`turno e returno com ${n} jogadores: cada par joga duas vezes, uma com cada cor, nunca 3 cores iguais seguidas`, () => {
+    const table = doubleBergerTable(n);
+    const even = n % 2 === 0 ? n : n + 1;
+    assert.equal(table.length, 2 * (even - 1));
+    const games = new Map();
+    for (const round of table) {
+      for (const [white, black] of round) {
+        if (white > n || black > n) continue;
+        const key = Math.min(white, black) + '-' + Math.max(white, black);
+        games.set(key, [...(games.get(key) || []), white]);
+      }
+    }
+    assert.equal(games.size, n * (n - 1) / 2);
+    for (const [key, whites] of games) {
+      assert.equal(whites.length, 2, key);
+      assert.notEqual(whites[0], whites[1], key + ': cada um joga uma vez de brancas');
+    }
+    for (const [player, seq] of colorSequences(table, n)) {
+      assert.ok(!/www|bbb/.test(seq.join('')), `jogador ${player}: ${seq.join('')}`);
+    }
+  });
+}

@@ -96,6 +96,24 @@ const Tournaments = database.define('tournaments', {
     type: Sequelize.STRING,
     defaultValue: "ONE_PRIZE",
     allowNull: false
+  },
+  // Suíço acelerado (helpers/baku.helper.js): "NONE" ou "BAKU". O tamanho do
+  // grupo de cima (GA) é gravado ao emparceirar a 1ª rodada.
+  acceleration: {
+    type: Sequelize.STRING,
+    defaultValue: "NONE",
+    allowNull: false
+  },
+  acceleration_ga_size: {
+    type: Sequelize.INTEGER,
+    defaultValue: 0,
+    allowNull: false
+  },
+  // Todos-contra-todos em turno e returno (helpers/berger.helper.js).
+  double_round_robin: {
+    type: Sequelize.BOOLEAN,
+    defaultValue: false,
+    allowNull: false
   }
 })
 

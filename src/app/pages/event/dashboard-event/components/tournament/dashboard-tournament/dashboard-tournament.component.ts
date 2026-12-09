@@ -109,7 +109,9 @@ export class DashboardTournamentComponent implements OnInit {
     requested_bye_max: 0,
     requested_bye_last_rounds: 0,
     general_prizes: 0,
-    prize_policy: "ONE_PRIZE"
+    prize_policy: "ONE_PRIZE",
+    acceleration: "NONE",
+    double_round_robin: false
   };
 
   last_round_number:number = 0;
@@ -236,7 +238,9 @@ export class DashboardTournamentComponent implements OnInit {
           requested_bye_max: 0,
           requested_bye_last_rounds: 0,
           general_prizes: 0,
-          prize_policy: "ONE_PRIZE"
+          prize_policy: "ONE_PRIZE",
+          acceleration: "NONE",
+          double_round_robin: false
         };
 
         Swal.fire({
@@ -265,10 +269,26 @@ export class DashboardTournamentComponent implements OnInit {
   getSystemType(){
     switch(this.tournament.tournament_type){
       case TournamentType.SWISS:
-        return "Suíço em ".concat(String(this.tournament.rounds_number)).concat(" rodada(s)");
+        return "Suíço em ".concat(String(this.tournament.rounds_number)).concat(" rodada(s)")
+          .concat((this.tournament.acceleration === "BAKU") ? ", acelerado (Baku)" : "");
       case TournamentType.SCHURING:
-        return "Round-Robin/Schüring/Todos-contra-todos";
+        return "Round-Robin/Schüring/Todos-contra-todos".concat((this.tournament.double_round_robin) ? ", turno e returno" : "");
     }
+  }
+
+  // Resumo da aceleração Baku (FIDE C.04.7) para o número de rodadas em edição.
+  bakuDescription(): string {
+    const rounds = Number(this.tournament_edit.rounds_number) || 0;
+    const accelerated = Math.ceil(rounds / 2);
+    const full = Math.ceil(accelerated / 2);
+    if (accelerated < 1) return "";
+    const range = (from: number, to: number) => (from === to) ? String(from) : String(from).concat(" a ").concat(String(to));
+    let text = "Com ".concat(String(rounds)).concat(" rodadas: 1 ponto virtual nas rodadas ").concat(range(1, full));
+    if (accelerated > full) text = text.concat(" e ½ ponto nas rodadas ").concat(range(full + 1, accelerated));
+    const ga = (this.last_round_number > 0 && this.tournament.acceleration_ga_size)
+      ? "nºs 1 a ".concat(String(this.tournament.acceleration_ga_size))
+      : "a primeira metade dos inscritos, arredondada para cima até um número par";
+    return text.concat(". Grupo de cima: ").concat(ga).concat(".");
   }
 
   getTournamentStatus(){

@@ -117,7 +117,37 @@
                     <input type="text" name="rounds_number" id="rounds_number" class="form-control"
                       [(ngModel)]="tournament_edit.rounds_number" />
                     </div>
+                  <div class="form-group">
+                    <label for="acceleration">Aceleração:</label>
+                    <select name="acceleration" id="acceleration" class="form-select"
+                      [(ngModel)]="tournament_edit.acceleration" [disabled]="last_round_number > 0">
+                      <option value="NONE">Sem aceleração</option>
+                      <option value="BAKU">Suíço acelerado (método Baku da FIDE)</option>
+                    </select>
+                    <small class="form-text text-muted">
+                      @if (tournament_edit.acceleration === 'BAKU') {
+                        {{ bakuDescription() }}
+                      }
+                      Para torneios com muitos jogadores e poucas rodadas: na primeira metade do torneio, a metade de cima
+                      da lista recebe pontos virtuais, que só contam para o emparceiramento (não entram na classificação).
+                      Assim os mais fortes se enfrentam mais cedo. Definida na 1ª rodada (FIDE C.04.7); depois não muda mais.
+                    </small>
+                  </div>
                   }
+                @if (tournament_edit.tournament_type === 'SCHURING') {
+                  <div class="form-group">
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" name="double_round_robin" id="double_round_robin"
+                        [(ngModel)]="tournament_edit.double_round_robin" [disabled]="last_round_number > 0" />
+                      <label class="form-check-label" for="double_round_robin">Turno e returno (cada par joga duas vezes)</label>
+                    </div>
+                    <small class="form-text text-muted">
+                      No returno as cores se invertem. Como recomenda a FIDE (C.05, Anexo 1), as duas últimas rodadas do
+                      1º turno são trocadas de ordem para ninguém jogar três vezes seguidas com a mesma cor.
+                      Definido antes do emparceiramento.
+                    </small>
+                  </div>
+                }
                   <div class="form-group">
                     <label for="table_start_number">Número Inicial das Mesas:</label>
                     <input type="text" name="table_start_number" id="table_start_number" class="form-control"

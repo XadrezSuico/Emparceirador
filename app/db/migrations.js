@@ -29,6 +29,12 @@ const MIGRATIONS = [
     definition: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
   },
   {
+    // Cor do nº 1 na 1ª rodada do suíço: WHITE, BLACK ou RANDOM (sorteio).
+    table: 'tournaments',
+    column: 'initial_color',
+    definition: { type: Sequelize.STRING, allowNull: false, defaultValue: 'WHITE' },
+  },
+  {
     // Tipo da rodada sem adversário: "PAB" (bye do emparceiramento) ou "ABSENT"
     // (ausência). Nulo nos emparceiramentos antigos.
     table: 'pairings',

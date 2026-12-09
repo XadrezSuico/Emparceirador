@@ -126,3 +126,48 @@ test('com o motor da FIDE, a rodada sai sem aviso', { skip }, async () => {
   assert.equal(g.ok, 1, g.message);
   assert.equal(g.warning, undefined);
 });
+
+test('TRF: cor do nº 1 na 1ª rodada', () => {
+  const players = [{ uuid: 'a', name: 'A', id: 1 }, { uuid: 'b', name: 'B', id: 2 }];
+  const base = { name: 'T', rounds_number: 3, bye_points: 1, players, history: new Map(), next_round: 1, absent: new Map() };
+  assert.match(buildTrf(base), /^XXC white1$/m);
+  assert.match(buildTrf({ ...base, initial_color: 'BLACK' }), /^XXC black1$/m);
+});
+
+async function firstRoundColors(initial_color) {
+  const T = await createTournament(c, event.uuid, { rounds_number: 3, initial_color, ordering_sequence: ['FIDE_RATING'] });
+  const cat = await defaultCategory(c, T);
+  for (const [name, fide_rating] of [['A', 2000], ['B', 1900], ['C', 1800], ['D', 1700]]) {
+    await c.players.create(null, T, { name, category_uuid: cat, fide_rating });
+  }
+  const g = await c.rounds.generateRound(null, T);
+  assert.equal(g.ok, 1, g.message);
+  const pairings = (await c.pairings.listFromRound(null, g.data.uuid)).pairings;
+  const board1 = pairings.find((p) => p.number === 1);
+  return { T, g, white_on_board1: board1.player_a.name };
+}
+
+for (const engine of ['motor da FIDE', 'emparceiramento alternativo']) {
+  test('cor inicial Negras: o nº 1 começa de Negras (' + engine + ')', { skip: (engine === 'motor da FIDE') ? skip : false }, async () => {
+    bbp.setEnabled(engine === 'motor da FIDE');
+    try {
+      const black = await firstRoundColors('BLACK');
+      assert.equal(black.white_on_board1, 'C', 'nº 3 de Brancas contra o nº 1');
+      const white = await firstRoundColors('WHITE');
+      assert.equal(white.white_on_board1, 'A');
+    } finally {
+      bbp.setEnabled(true);
+    }
+  });
+}
+
+test('cor inicial por sorteio: sorteada na 1ª rodada, gravada e avisada', async () => {
+  const { T, g } = await firstRoundColors('RANDOM');
+  const tournament = (await c.tournaments.get(null, T)).tournament;
+  assert.ok(['WHITE', 'BLACK'].includes(tournament.initial_color));
+  assert.match(g.info, /Sorteio da cor/);
+  // Depois da 1ª rodada a cor inicial não muda mais.
+  const r = await c.tournaments.update(null, T, { ...tournament, initial_color: (tournament.initial_color === 'WHITE') ? 'BLACK' : 'WHITE' });
+  assert.equal(r.ok, 1, r.message);
+  assert.equal((await c.tournaments.get(null, T)).tournament.initial_color, tournament.initial_color);
+});

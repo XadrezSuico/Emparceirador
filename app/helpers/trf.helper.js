@@ -45,13 +45,14 @@ function roundCell(entry, id_by_uuid, bye_points) {
 // history: Map uuid -> [ , rodada1, rodada2, ...] (helpers/unplayed-rounds.buildHistory)
 // next_round: número da rodada a emparceirar
 // absent: Map uuid -> pontos de quem não joga a próxima rodada
-function buildTrf({ name, rounds_number, bye_points, players, history, next_round, absent }) {
+// initial_color: cor do nº 1 na 1ª rodada, "WHITE" (padrão) ou "BLACK".
+function buildTrf({ name, rounds_number, bye_points, players, history, next_round, absent, initial_color = 'WHITE' }) {
   const id_by_uuid = new Map(players.map(p => [p.uuid, p.id]));
   const lines = [
     '012 ' + String(name || 'Torneio').replace(/[\r\n]/g, ' ').slice(0, 80),
     'XXR ' + String(rounds_number),
-    // Nº 1 de Brancas na 1ª rodada (C.04.3: cor inicial definida antes do sorteio).
-    'XXC white1',
+    // Cor do nº 1 na 1ª rodada (C.04.3: cor inicial definida antes do sorteio).
+    'XXC ' + ((initial_color === 'BLACK') ? 'black1' : 'white1'),
     'BBU ' + pointsText(bye_points),
   ];
   for (const player of players) {

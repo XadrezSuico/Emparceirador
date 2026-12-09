@@ -132,8 +132,8 @@
                         <option [ngValue]="0">0 ponto</option>
                       </select>
                       <small class="form-text text-muted">
-                        Conforme o regulamento do torneio. Vale para os W.O. lançados a partir da alteração;
-                        resultados já lançados não são alterados.
+                        Conforme o regulamento do torneio. Se mudar com o torneio em andamento, os W.O. já lançados
+                        passam a valer o novo valor e a classificação é recalculada.
                       </small>
                     </div>
                     @if (tournament_edit.tournament_type === 'SWISS') {
@@ -147,8 +147,22 @@
                         </select>
                         <small class="form-text text-muted">
                           Com número ímpar de jogadores, um deles fica sem adversário na rodada (bye) e recebe estes pontos.
-                          Ninguém recebe o bye duas vezes. Vale para as rodadas emparceiradas a partir da alteração.
+                          Ninguém recebe o bye duas vezes. Se mudar com o torneio em andamento, os byes já dados passam
+                          a valer o novo valor e a classificação é recalculada.
                           Para um jogador que vai faltar, use “Rodadas Habilitadas” na edição do jogador.
+                        </small>
+                      </div>
+                      <div class="form-group">
+                        <label for="initial_color">Cor do nº 1 na 1ª rodada:</label>
+                        <select name="initial_color" id="initial_color" class="form-select"
+                          [(ngModel)]="tournament_edit.initial_color" [disabled]="last_round_number > 0">
+                          <option value="WHITE">Brancas</option>
+                          <option value="BLACK">Negras</option>
+                          <option value="RANDOM">Sorteio ao emparceirar a 1ª rodada</option>
+                        </select>
+                        <small class="form-text text-muted">
+                          Pela FIDE (C.04.3), a cor inicial é definida antes da 1ª rodada, normalmente por sorteio.
+                          Nas mesas seguintes as cores se alternam. Depois da 1ª rodada não muda mais.
                         </small>
                       </div>
                       <div class="form-group">

@@ -20,7 +20,7 @@ test('migração adiciona as colunas novas em banco antigo, com os padrões', as
   await legacy.query("INSERT INTO tournaments (uuid, name) VALUES ('t1', 'Antigo')");
   await legacy.query("INSERT INTO pairings (uuid, number) VALUES ('p1', 1)");
 
-  assert.deepEqual(await runMigrations(legacy), ['tournaments.forfeit_win_points', 'tournaments.bye_points', 'tournaments.fide_color_exception', 'pairings.bye_type']);
+  assert.deepEqual(await runMigrations(legacy), ['tournaments.forfeit_win_points', 'tournaments.bye_points', 'tournaments.fide_color_exception', 'tournaments.initial_color', 'pairings.bye_type']);
   const [rows] = await legacy.query("SELECT forfeit_win_points, bye_points, fide_color_exception FROM tournaments WHERE uuid = 't1'");
   assert.equal(rows[0].forfeit_win_points, 1);
   assert.equal(rows[0].bye_points, 1);

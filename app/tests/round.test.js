@@ -65,7 +65,13 @@ for (const [players, rounds] of [[4, 3], [9, 5], [12, 7]]) {
     const last = await c.rounds.getLastRound(null, T);
     const st = await c.standings.listFromRound(null, T, last.round.uuid);
     assert.equal(st.standings.length, players);
-    assert.deepEqual(st.standings.map((s) => s.place).sort((a, b) => a - b), Array.from({ length: players }, (_, i) => i + 1));
+    // Colocações 1..n; quem empata em pontos e em todos os desempates divide a colocação.
+    const by_place = [...st.standings].sort((a, b) => a.place - b.place);
+    const values = (s) => JSON.stringify([s.points, ...s.tiebreaks.map((t) => t.value_order)]);
+    by_place.forEach((s, i) => {
+      if (s.place === i + 1) return;
+      assert.ok(i > 0 && s.place === by_place[i - 1].place && values(s) === values(by_place[i - 1]), `colocação ${s.place} na posição ${i + 1}`);
+    });
     assert.ok(st.standings.every((s) => s.tiebreaks.length === 5));
     const total = st.standings.reduce((sum, s) => sum + s.points, 0);
     assert.equal(total, (Math.floor(players / 2) + (players % 2)) * rounds, 'pontos = partidas + byes');

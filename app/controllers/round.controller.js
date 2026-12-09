@@ -4,6 +4,7 @@ const { ipcMain } = require('electron');
 const { afterCommit, withTransaction } = require('../db/transaction');
 const backup = require('../db/backup');
 const { uuid } = require('uuidv4');
+const crypto = require('crypto');
 
 const PlayersController = require('../controllers/player.controller');
 const PairingsController = require('../controllers/pairing.controller');
@@ -317,6 +318,7 @@ async function generateRound(e,tournament_uuid){
         if (rounds_problem) return { ok: 0, error: 1, message: rounds_problem };
       }
     }
+    let color_draw = null;
     // Rodada, emparceiramentos e classificação são gravados juntos: se algo
     // falhar no meio, nada fica gravado (no Schüring, nenhuma das rodadas).
     let generated = await withTransaction(async () => {
@@ -332,12 +334,20 @@ async function generateRound(e,tournament_uuid){
         if (!reorder || reorder.ok !== 1) {
           return { ok: 0, error: 1, message: (reorder && reorder.message) ? reorder.message : "Não foi possível ordenar os jogadores antes da 1ª rodada." };
         }
+        // Cor do nº 1 por sorteio: sorteada agora e gravada, porque o Sistema
+        // Holandês usa a cor inicial também nas rodadas seguintes.
+        if (tournament.tournament_type === "SWISS" && tournament.initial_color === "RANDOM") {
+          tournament.initial_color = (crypto.randomInt(2) === 0) ? "WHITE" : "BLACK";
+          await Tournaments.update({ initial_color: tournament.initial_color }, { where: { uuid: tournament.uuid } });
+          color_draw = "Sorteio da cor: o nº 1 começa de ".concat((tournament.initial_color === "WHITE") ? "Brancas" : "Negras").concat(" na 1ª rodada.");
+        }
       }
       let result = (tournament.tournament_type === "SWISS")
         ? await generateRoundSwiss(tournament)
         : await generateSchuringTournament(tournament);
       return (result) ? result : { ok: 0, error: 1, message: "Não foi possível emparceirar a rodada." };
     });
+    if (generated && generated.ok === 1 && color_draw) generated.info = color_draw;
     // Cópia de segurança do início da rodada (ver db/backup.js). Nunca falha o emparceiramento.
     if (generated && generated.ok === 1) {
       await backup.backupTournament(tournament, (tournament.tournament_type === "SWISS")
@@ -591,10 +601,12 @@ async function generateFirstRoundSwiss(tournament){
       }
     }
 
+    // Mesas ímpares: o da metade de cima fica com a cor inicial do torneio.
+    let top_white_on_odd = tournament.initial_color !== "BLACK";
     let l = 0;
     for(let k = 1; k <= list_one_count; k++){
       let pairing = [];
-      if(k % 2 === 1){
+      if((k % 2 === 1) === top_white_on_odd){
         pairing[0] = list_one[k];
         pairing[1] = list_two[k];
       }else{
@@ -847,6 +859,7 @@ async function pairWithBbp(tournament, round_number) {
     history: history,
     next_round: round_number,
     absent: absent,
+    initial_color: tournament.initial_color,
   });
   if (result.ok !== 1) {
     if (result.reason === 'no_pairing') return noPairingResult(round_number);

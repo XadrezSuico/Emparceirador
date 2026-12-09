@@ -58,6 +58,14 @@ const Tournaments = database.define('tournaments', {
     type: Sequelize.BOOLEAN,
     defaultValue: false,
     allowNull: false
+  },
+  // Suíço: cor do nº 1 na 1ª rodada (FIDE C.04.3: definida antes do sorteio).
+  // "WHITE", "BLACK" ou "RANDOM" (sorteada ao emparceirar a 1ª rodada e gravada
+  // como WHITE/BLACK). Também adicionada por app/db/migrations.js.
+  initial_color: {
+    type: Sequelize.STRING,
+    defaultValue: "WHITE",
+    allowNull: false
   }
 })
 

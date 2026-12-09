@@ -160,6 +160,20 @@ test('relatório do torneio: HTML com escape e planilha com uma aba por seção'
   assert.match(files.get('xl/worksheets/sheet1.xml'), /Evento de teste - Aberto &lt;Teste&gt; \(Classificação final\)/);
 });
 
+test('relatório: todos-contra-todos no meio do torneio não sai como classificação final', async () => {
+  const T = await createTournament(c, event.uuid, { tournament_type: 'SCHURING', tiebreaks: ['XZT_006'] });
+  const category_uuid = await defaultCategory(c, T);
+  for (const name of ['Ana', 'Bruno', 'Carla', 'Davi']) assert.equal((await c.players.create(null, T, { name, category_uuid })).ok, 1);
+  assert.equal((await c.rounds.generateRound(null, T)).ok, 1);
+  const r1 = await c.standings.report(null, T, 1);
+  assert.equal(r1.ok, 1, r1.message);
+  assert.equal(r1.report.subtitle, 'Até a rodada 1');
+  assert.equal((await c.standings.report(null, T, 3)).report.subtitle, 'Classificação final');
+  const cross = r1.report.sections.find(s => s.title === 'Tabela cruzada');
+  assert.deepEqual(cross.columns.slice(0, 3), ['#', 'Nome', 'Rating']);
+  assert.deepEqual(cross.widths, [5, 30, 7]);
+});
+
 test('relatório: rodada intermediária e rodada inexistente', async () => {
   const T = await playedTournament();
   const r1 = await c.standings.report(null, T, 1);

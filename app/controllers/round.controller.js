@@ -349,7 +349,8 @@ async function generateRound(e,tournament_uuid){
         // inscritos; quem se inscrever depois recebe o próximo número e fica no GB.
         if (baku.isBaku(tournament)) {
           tournament.acceleration_ga_size = baku.groupASize(retorno_players.players.length);
-          await Tournaments.update({ acceleration_ga_size: tournament.acceleration_ga_size }, { where: { uuid: tournament.uuid } });
+          tournament.acceleration_rounds = Number(tournament.rounds_number) || 0;
+          await Tournaments.update({ acceleration_ga_size: tournament.acceleration_ga_size, acceleration_rounds: tournament.acceleration_rounds }, { where: { uuid: tournament.uuid } });
           acceleration_info = "Aceleração Baku: grupo de cima com os nºs 1 a ".concat(String(tournament.acceleration_ga_size)).concat(".");
         }
       }
@@ -588,7 +589,7 @@ async function generateFirstRoundSwiss(tournament){
     // de cima (GA, com pontos virtuais) e o de baixo. Se o GA ficar ímpar
     // (jogador ausente), o último dele desce para o outro grupo.
     let groups = [players];
-    if (baku.isBaku(tournament) && baku.virtualPoints(1, tournament.rounds_number) > 0) {
+    if (baku.isBaku(tournament) && baku.virtualPoints(1, baku.scheduleRounds(tournament)) > 0) {
       let group_a = players.filter(p => baku.inGroupA(p, tournament.acceleration_ga_size));
       let group_b = players.filter(p => !baku.inGroupA(p, tournament.acceleration_ga_size));
       if (group_a.length % 2 === 1) group_b.unshift(group_a.pop());
@@ -596,8 +597,11 @@ async function generateFirstRoundSwiss(tournament){
     }
 
     // Em cada grupo, a metade de cima enfrenta a de baixo (1×(n/2+1), 2×(n/2+2)...).
-    // Mesas ímpares: o da metade de cima fica com a cor inicial do torneio.
-    let top_white_on_odd = tournament.initial_color !== "BLACK";
+    // Cor (C.04.3): o de cima de cada mesa fica com a cor inicial do torneio se
+    // o seu nº de emparceiramento (posição na lista de todos os inscritos,
+    // como no bbpPairings) for ímpar.
+    let initial_white = tournament.initial_color !== "BLACK";
+    let pairing_number = new Map(retorno_players.players.map((p, i) => [p.uuid, i + 1]));
     let l = 0;
     let bye_player = null;
     for (let group of groups) {
@@ -605,8 +609,8 @@ async function generateFirstRoundSwiss(tournament){
       for (let k = 0; k < half; k++) {
         let top = group[k];
         let bottom = group[half + k];
-        pairings[l] = ((l % 2 === 0) === top_white_on_odd) ? [top, bottom] : [bottom, top];
-        l++;
+        let top_white = (pairing_number.get(top.uuid) % 2 === 1) === initial_white;
+        pairings[l++] = top_white ? [top, bottom] : [bottom, top];
       }
       if (group.length % 2 === 1) bye_player = group[group.length - 1];
     }
@@ -674,7 +678,7 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
     // Pontuação de emparceiramento (em meios pontos): pontos + virtuais da
     // aceleração, se houver (helpers/baku.helper.js).
     let virtual_points = (baku.isBaku(tournament) && baku.inGroupA(player_to_send.player, tournament.acceleration_ga_size))
-      ? baku.virtualPoints(round_number, tournament.rounds_number) : 0;
+      ? baku.virtualPoints(round_number, baku.scheduleRounds(tournament)) : 0;
     player_to_send.score = (pairings.points + virtual_points) * 2;
     if (!scores.includes(player_to_send.score)) {
       scores.push(player_to_send.score);

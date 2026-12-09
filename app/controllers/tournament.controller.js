@@ -135,6 +135,7 @@ async function Import(event, event_uuid, tournament, is_import = false) {
       prize_policy: TournamentDTO.prizePolicy(tournament.prize_policy),
       acceleration: TournamentDTO.acceleration(tournament.acceleration),
       acceleration_ga_size: TournamentDTO.nonNegativeInt(tournament.acceleration_ga_size),
+      acceleration_rounds: TournamentDTO.nonNegativeInt(tournament.acceleration_rounds),
       double_round_robin: tournament.double_round_robin === true,
     })
 

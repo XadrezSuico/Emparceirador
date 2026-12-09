@@ -109,6 +109,12 @@ const Tournaments = database.define('tournaments', {
     defaultValue: 0,
     allowNull: false
   },
+  // Número de rodadas previsto na 1ª rodada: define as rodadas aceleradas.
+  acceleration_rounds: {
+    type: Sequelize.INTEGER,
+    defaultValue: 0,
+    allowNull: false
+  },
   // Todos-contra-todos em turno e returno (helpers/berger.helper.js).
   double_round_robin: {
     type: Sequelize.BOOLEAN,

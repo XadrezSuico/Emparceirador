@@ -165,6 +165,38 @@ test('Baku: depois da 1ª rodada a aceleração não muda e quem entra depois fi
   assert.equal(baku.inGroupA(late, after.acceleration_ga_size), false);
 });
 
+test('Baku: mudar o número de rodadas depois da 1ª não muda o plano de pontos virtuais', async () => {
+  const T = await createTournament(c, event.uuid, { rounds_number: 9, acceleration: 'BAKU' });
+  await createPlayers(T, 12);
+  const g1 = await c.rounds.generateRound(null, T);
+  assert.equal(g1.ok, 1, g1.message);
+  const t = (await c.tournaments.get(null, T)).tournament;
+  assert.equal(t.acceleration_rounds, 9);
+  assert.equal((await c.tournaments.update(null, T, { ...t, rounds_number: 7 })).ok, 1);
+  const after = (await c.tournaments.get(null, T)).tournament;
+  assert.equal(after.rounds_number, 7);
+  assert.equal(after.acceleration_rounds, 9);
+  const players = (await c.players.listFromTournament(null, T)).players;
+  // Plano de 9 rodadas: 1 ponto nas rodadas 1-3 (com 7 seriam só 1-2).
+  assert.deepEqual(baku.accelerationTable(after, players, 4).values().next().value, [1, 1, 1, 0.5]);
+});
+
+test('Baku com emparceiramento próprio: na 1ª rodada a cor segue o nº de emparceiramento também no grupo de baixo', async () => {
+  bbp.setEnabled(false);
+  try {
+    const T = await createTournament(c, event.uuid, { rounds_number: 7, acceleration: 'BAKU' });
+    await createPlayers(T, 12);
+    const g1 = await c.rounds.generateRound(null, T);
+    assert.equal(g1.ok, 1, g1.message);
+    const numbers = await startNumbers(T);
+    const boards = (await roundPairings(g1.data.uuid)).map(p => [numbers.get(p.player_a_uuid), numbers.get(p.player_b_uuid)]);
+    // GA: 1-4, 5-2, 3-6; GB: 7-10, 11-8, 9-12 (ímpar de cima de Brancas).
+    assert.deepEqual(boards, [[1, 4], [5, 2], [3, 6], [7, 10], [11, 8], [9, 12]]);
+  } finally {
+    bbp.setEnabled(true);
+  }
+});
+
 test('sem aceleração, a 1ª rodada continua 1ª metade × 2ª metade', async () => {
   const T = await createTournament(c, event.uuid, { rounds_number: 5 });
   await createPlayers(T, 8);

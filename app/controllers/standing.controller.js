@@ -533,7 +533,13 @@ async function report(e, tournament_uuid, round_number) {
       general_prizes: tournament.general_prizes,
       prize_policy: tournament.prize_policy,
     });
+    let last_round = Number(tournament.rounds_number);
+    if (tournament.tournament_type !== "SWISS") {
+      const last_round_request = await RoundsController.getLastRound(null, tournament_uuid);
+      last_round = (last_round_request && last_round_request.ok === 1) ? Number(last_round_request.round.number) : Number(round_number);
+    }
     const content = tournamentReport.build({
+      last_round,
       event: tournament.event,
       tournament,
       standings: standings_request.standings,

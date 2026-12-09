@@ -6,7 +6,9 @@
 //   jogadores → 82), e GB, os demais.
 // - Jogadores inscritos depois entram pela regra geral (aqui, com o próximo
 //   número inicial): o último jogador do GA continua o mesmo. Por isso o
-//   tamanho do GA é gravado no torneio ao emparceirar a 1ª rodada.
+//   tamanho do GA é gravado no torneio ao emparceirar a 1ª rodada, junto com
+//   o número de rodadas previsto (se o árbitro mudar o número de rodadas
+//   depois, o plano de pontos virtuais não muda).
 // - Rodadas aceleradas: a primeira metade do torneio (arredondada para cima).
 //   Na primeira metade delas (arredondada para cima) os jogadores do GA recebem
 //   pontos virtuais iguais aos de uma vitória; nas demais aceleradas, metade.
@@ -38,6 +40,12 @@ function virtualPoints(round, rounds_number) {
   return (round <= Math.ceil(accelerated / 2)) ? WIN_POINTS : WIN_POINTS / 2;
 }
 
+// Número de rodadas que define as rodadas aceleradas: o gravado na 1ª rodada
+// (acceleration_rounds) ou, antes dela, o atual.
+function scheduleRounds(tournament) {
+  return Number(tournament && tournament.acceleration_rounds) || Number(tournament && tournament.rounds_number) || 0;
+}
+
 // O jogador está no GA? ga_size é o nº inicial do último jogador do GA.
 function inGroupA(player, ga_size) {
   const start = Number(player && player.start_number);
@@ -52,7 +60,7 @@ function accelerationTable(tournament, players, up_to_round) {
   if (!isBaku(tournament)) return table;
   const ga_size = Number(tournament.acceleration_ga_size) || 0;
   const values = [];
-  for (let round = 1; round <= up_to_round; round++) values.push(virtualPoints(round, tournament.rounds_number));
+  for (let round = 1; round <= up_to_round; round++) values.push(virtualPoints(round, scheduleRounds(tournament)));
   if (values.every(v => v === 0)) return table;
   for (const player of players) {
     if (inGroupA(player, ga_size)) table.set(player.uuid, values);
@@ -60,17 +68,4 @@ function accelerationTable(tournament, players, up_to_round) {
   return table;
 }
 
-// Texto curto para a tela: em quais rodadas há pontos virtuais.
-function describe(rounds_number, players_count) {
-  const accelerated = acceleratedRounds(rounds_number);
-  const full = Math.ceil(accelerated / 2);
-  const parts = [];
-  if (full >= 1) parts.push('1 ponto virtual nas rodadas 1'.concat(full > 1 ? '-'.concat(String(full)) : ''));
-  if (accelerated > full) {
-    parts.push('½ ponto nas rodadas '.concat(String(full + 1)).concat(accelerated > full + 1 ? '-'.concat(String(accelerated)) : ''));
-  }
-  const ga = (players_count !== undefined) ? ' Grupo de cima (GA): os '.concat(String(groupASize(players_count))).concat(' primeiros.') : '';
-  return 'Baku: '.concat(parts.join(' e ') || 'sem rodadas aceleradas').concat('.').concat(ga);
-}
-
-module.exports = { isBaku, groupASize, acceleratedRounds, virtualPoints, inGroupA, accelerationTable, describe, WIN_POINTS };
+module.exports = { isBaku, groupASize, acceleratedRounds, virtualPoints, scheduleRounds, inGroupA, accelerationTable, WIN_POINTS };

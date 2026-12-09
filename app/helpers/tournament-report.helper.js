@@ -92,7 +92,8 @@ function crosstableSection(tournament, standings, pairings, round_count) {
       .concat([r.points, r.place]));
     notes.push('# = número da linha. Em cada rodada: # do adversário, cor (b = Brancas, p = Pretas) e resultado (+ / - = W.O.). "bye" = bye do emparceiramento; "—" = não jogou.');
   }
-  return { id: 'tabela-cruzada', title: 'Tabela cruzada', columns, rows, notes, widths: [5, 5, 30, 7] };
+  const widths = (table.type === 'SCHURING') ? [5, 30, 7] : [5, 5, 30, 7];
+  return { id: 'tabela-cruzada', title: 'Tabela cruzada', columns, rows, notes, widths };
 }
 
 function roundSections(players, pairings, round_count) {
@@ -166,10 +167,10 @@ function playersSection(players) {
 // players: todos os jogadores do torneio (com category, city, club)
 // pairings: emparceiramentos até a rodada (round_number, number, player_*...)
 // prizes: resultado de helpers/prize.helper.build (opcional)
-function build({ event, tournament, standings, players, pairings, round_count, prizes }) {
-  const is_final = (tournament.tournament_type === 'SWISS')
-    ? Number(round_count) >= Number(tournament.rounds_number)
-    : !(pairings || []).some(p => p.round_number > round_count);
+// last_round: última rodada do torneio (no suíço, o número de rodadas; no
+// Schüring, a última gerada): define se é a classificação final.
+function build({ event, tournament, standings, players, pairings, round_count, prizes, last_round }) {
+  const is_final = Number(round_count) >= Number(last_round);
   const sections = [
     standingsSection(tournament, standings),
     crosstableSection(tournament, standings, pairings, round_count),

@@ -278,7 +278,10 @@ export class DashboardTournamentComponent implements OnInit {
 
   // Resumo da aceleração Baku (FIDE C.04.7) para o número de rodadas em edição.
   bakuDescription(): string {
-    const rounds = Number(this.tournament_edit.rounds_number) || 0;
+    // Depois da 1ª rodada vale o número de rodadas gravado nela.
+    const rounds = (this.last_round_number > 0 && this.tournament.acceleration_rounds)
+      ? Number(this.tournament.acceleration_rounds)
+      : Number(this.tournament_edit.rounds_number) || 0;
     const accelerated = Math.ceil(rounds / 2);
     const full = Math.ceil(accelerated / 2);
     if (accelerated < 1) return "";

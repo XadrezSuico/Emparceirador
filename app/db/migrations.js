@@ -44,6 +44,7 @@ const MIGRATIONS = [
   // Suíço acelerado (Baku) e todos-contra-todos em turno e returno.
   { table: 'tournaments', column: 'acceleration', definition: { type: Sequelize.STRING, allowNull: false, defaultValue: 'NONE' } },
   { table: 'tournaments', column: 'acceleration_ga_size', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
+  { table: 'tournaments', column: 'acceleration_rounds', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
   { table: 'tournaments', column: 'double_round_robin', definition: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false } },
   { table: 'categories', column: 'prizes', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
   { table: 'players', column: 'title', definition: { type: Sequelize.STRING, allowNull: true } },

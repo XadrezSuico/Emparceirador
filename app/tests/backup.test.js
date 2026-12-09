@@ -136,3 +136,47 @@ test('arquivo do evento: mesas iguais às da listagem completa (mesmos campos e 
   }
   assert.ok(r2.ok === 1);
 });
+
+test('importação: arquivo corrompido, arquivo errado e falha no meio dão erro e não gravam nada', async () => {
+  exporter.setEvents({ handle: (channel, fn) => { if (channel === 'controller.import-export.import_event') exporter._import = fn; }, addListener() {} });
+  const Events = model('event.basic.model');
+  const count = () => Events.count();
+
+  const broken = path.join(tmpDir(), 'quebrado.xadrezsuico-json');
+  fs.writeFileSync(broken, '{"event": {"uuid": "x", "tourn');
+  let before = await count();
+  let r = await exporter._import(null, broken, {});
+  assert.equal(r.ok, 0);
+  assert.match(r.message, /corrompido/);
+  assert.equal(await count(), before);
+
+  const wrong = path.join(tmpDir(), 'errado.xadrezsuico-json');
+  fs.writeFileSync(wrong, JSON.stringify({ hello: 'world' }));
+  r = await exporter._import(null, wrong, {});
+  assert.equal(r.ok, 0);
+  assert.match(r.message, /não é um evento/);
+
+  // Evento válido, mas um jogador do arquivo falha ao gravar: nada fica importado.
+  const { event } = await swiss(['Ana', 'Bia', 'Caio'], 'Torneio Importado');
+  const file = await exporter.buildEventFile(event.uuid);
+  await c.events.remove(null, event.uuid);
+  const valid = path.join(tmpDir(), 'valido.xadrezsuico-json');
+  fs.writeFileSync(valid, JSON.stringify(file));
+  const players = require('../controllers/player.controller');
+  const original = players.import;
+  players.import = async (...args) => (args[2].name === 'Bia') ? { ok: 0, error: 1, message: 'falha simulada' } : original(...args);
+  before = await count();
+  try {
+    r = await exporter._import(null, valid, {});
+  } finally {
+    players.import = original;
+  }
+  assert.equal(r.ok, 0);
+  assert.match(r.message, /jogador "Bia"/);
+  assert.equal(await count(), before, 'nenhum evento importado pela metade');
+
+  // Sem a falha, o mesmo arquivo é importado.
+  r = await exporter._import(null, valid, {});
+  assert.equal(r.ok, 1, r.message);
+  assert.equal(await count(), before + 1);
+});

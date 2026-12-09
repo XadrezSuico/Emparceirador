@@ -49,6 +49,14 @@ export class EventNavComponent implements OnInit {
         }
       })
     });
+    this.electronService.ipcRenderer.on("controllers.events.import.error",(_event,value) => {
+      Swal.fire({
+        title: 'Erro na importação',
+        text: (value && value.message) ? value.message : 'Não foi possível importar o arquivo.',
+        icon: 'error',
+        confirmButtonText: 'Fechar'
+      });
+    });
     this.electronService.ipcRenderer.on("controllers.events.import.confirm",(_event,value) => {
       let html = value.message;
       Swal.fire({

@@ -72,128 +72,129 @@ async function open_file_dialog(event,data) {
   }
 
 }
+// Falha na importação: avisa a tela (antes o erro só ia para o console e o
+// usuário ficava sem resposta).
+function importFailed(e, message) {
+  notify(e, "controllers.events.import.error", { message: message });
+  return { ok: 0, error: 1, message: message };
+}
+
+// Confere o resultado de cada gravação da importação. Uma falha desfaz tudo
+// (a importação roda numa transação): antes, jogadores, categorias ou partidas
+// que falhavam eram ignorados e o evento ficava importado pela metade.
+function mustImport(result, what) {
+  if (!result || result.ok !== 1) {
+    throw new Error("não foi possível importar ".concat(what).concat((result && result.message) ? " (".concat(result.message).concat(")") : ""));
+  }
+  return result;
+}
+
 async function import_event(e, file_path, data) {
+  let data_request = data || {};
+  if (!file_path && data_request.file_path) file_path = data_request.file_path;
+  if (!file_path) return { ok: 0, error: 1, message: "Nenhum arquivo informado." };
+
+  let file_obj;
   try {
-    let data_request = {};
-    if (data) {
-      data_request = data;
-    }
-    if (!file_path) {
-      if (data_request) {
-        if (data_request.file_path) {
-          file_path = data_request.file_path;
+    file_obj = JSON.parse(await fs.promises.readFile(file_path, 'utf8'));
+  } catch (error) {
+    console.error(error);
+    return importFailed(e, "Não foi possível ler o arquivo. Ele pode estar corrompido ou incompleto, ou não ser um arquivo do XadrezSuíço Emparceirador. Nada foi importado. (".concat(error.message).concat(")"));
+  }
+  if (!file_obj || !file_obj.event || !file_obj.event.uuid || !Array.isArray(file_obj.event.tournaments)) {
+    return importFailed(e, "O arquivo não é um evento do XadrezSuíço Emparceirador. Nada foi importado.");
+  }
+
+  let hash = getHash(JSON.stringify(file_obj.event));
+  if (hash !== file_obj.hash && !data_request.is_hash_confirmed) {
+    let data_confirmed = data_request;
+    data_confirmed.is_hash_confirmed = true;
+    notify(e, "controllers.events.import.confirm",
+      {
+        file_path: file_path,
+        message: "O arquivo parece ter sido alterado. Deseja importá-lo mesmo assim?",
+        confirmed: data_confirmed
+      });
+    return { ok: 1, error: 0, needs_confirmation: 1 };
+  }
+
+  let event_request = await EventsController.get(null, file_obj.event.uuid);
+  if (event_request && event_request.ok === 1 && !data_request.is_replace_confirmed) {
+    let data_confirmed = data_request;
+    data_confirmed.is_replace_confirmed = true;
+    notify(e, "controllers.events.import.confirm",
+      {
+        file_path: file_path,
+        message: "O evento parece já estar cadastrado no sistema. Deseja sobreescrever os dados do arquivo no XadrezSuíço Emparceirador?",
+        confirmed: data_confirmed
+      });
+    return { ok: 1, error: 0, needs_confirmation: 1 };
+  }
+
+  let import_result;
+  try {
+    // Substituição e importação numa só transação: se a importação falhar,
+    // nada é gravado e o evento antigo continua no banco como estava.
+    import_result = await withTransaction(async () => {
+      if (event_request && event_request.ok === 1) {
+        mustImport(await EventsController.remove(null, file_obj.event.uuid), "o evento (ao substituir o antigo)");
+      }
+
+      let ids = await checkIds(file_obj.event);
+
+      let file_event_obj = file_obj.event;
+
+      file_event_obj.uuid = ids[file_event_obj.uuid];
+      // Cópia automática (pasta de backups): o evento restaurado volta a
+      // ser gravado no local original, não na própria cópia.
+      file_event_obj.file_path = (file_obj.restore_file_path) ? file_obj.restore_file_path : file_path;
+
+      mustImport(await EventsController.import(null, file_event_obj, true), "o evento");
+      for (let tournament_obj of file_event_obj.tournaments) {
+        let tournament_name = "o torneio \"".concat(String(tournament_obj.name)).concat("\"");
+        tournament_obj.uuid = ids[tournament_obj.uuid];
+        mustImport(await TournamentsController.import(null, file_event_obj.uuid, tournament_obj, true), tournament_name);
+
+        for (let category_obj of (tournament_obj.categories || [])) {
+          category_obj.uuid = ids[category_obj.uuid];
+          mustImport(await CategoriesController.import(null, tournament_obj.uuid, category_obj, true), "a categoria \"".concat(String(category_obj.name)).concat("\""));
+        }
+
+        for (let player_obj of (tournament_obj.players || [])) {
+          player_obj.uuid = ids[player_obj.uuid];
+          player_obj.category_uuid = ids[player_obj.category_uuid];
+          mustImport(await PlayersController.import(null, tournament_obj.uuid, player_obj, true), "o jogador \"".concat(String(player_obj.name)).concat("\""));
+        }
+
+        for (let round_obj of (tournament_obj.rounds || [])) {
+          round_obj.uuid = ids[round_obj.uuid];
+          mustImport(await RoundsController.import(null, tournament_obj.uuid, round_obj), "a rodada ".concat(String(round_obj.number)).concat(" de ").concat(tournament_name));
+          for (let pairing_obj of (round_obj.pairings || [])) {
+            pairing_obj.uuid = ids[pairing_obj.uuid];
+            pairing_obj.player_a_uuid = ids[pairing_obj.player_a_uuid];
+            pairing_obj.player_b_uuid = (pairing_obj.player_b_uuid) ? ids[pairing_obj.player_b_uuid] : null;
+            mustImport(await PairingsController.import(null, round_obj.uuid, pairing_obj), "a mesa ".concat(String(pairing_obj.number)).concat(" da rodada ").concat(String(round_obj.number)).concat(" de ").concat(tournament_name));
+          }
+        }
+
+        let first_round = await RoundsController.getByNumber(null, tournament_obj.uuid, 1);
+        if (first_round && first_round.ok === 1) {
+          mustImport(await RoundsController.updateStandings(null, first_round.round.uuid), "a classificação de ".concat(tournament_name));
         }
       }
-    }
-    if(file_path){
-      fs.readFile(file_path, 'utf8', async (err, data) => {
-        if (err) {
-          return console.error(err);
-        }
-        let file_obj = JSON.parse(data);
 
-        let hash = getHash(JSON.stringify(file_obj.event));
-
-        if (hash === file_obj.hash || !(hash === file_obj.hash) && data_request.is_hash_confirmed) {
-
-
-          let event_request = await EventsController.get(null,file_obj.event.uuid);
-          if (event_request.ok === 0 || (event_request.ok === 1 && data_request.is_replace_confirmed)){
-            // Substituição e importação numa só transação: se a importação
-            // falhar, o evento antigo continua no banco como estava.
-            let import_result = await withTransaction(async () => {
-              if(event_request.ok === 1){
-                await EventsController.remove(null,file_obj.event.uuid);
-              }
-
-
-              let ids = await checkIds(file_obj.event);
-
-              let file_event_obj = file_obj.event;
-
-              file_event_obj.uuid = ids[file_event_obj.uuid];
-              // Cópia automática (pasta de backups): o evento restaurado volta a
-              // ser gravado no local original, não na própria cópia.
-              file_event_obj.file_path = (file_obj.restore_file_path) ? file_obj.restore_file_path : file_path;
-
-              let new_event_request = await EventsController.import(null, file_event_obj, true);
-              if (new_event_request.ok !== 1) return new_event_request;
-              for(let tournament_obj of file_event_obj.tournaments){
-                tournament_obj.uuid = ids[tournament_obj.uuid];
-
-                let new_tournament_request = await TournamentsController.import(null, file_event_obj.uuid, tournament_obj, true);
-                if (new_tournament_request.ok === 1) {
-                  for(let category_obj of tournament_obj.categories){
-                    category_obj.uuid = ids[category_obj.uuid];
-                    let new_category_request = await CategoriesController.import(null, tournament_obj.uuid, category_obj, true);
-                  }
-
-                  for(let player_obj of tournament_obj.players){
-                    player_obj.uuid = ids[player_obj.uuid];
-                    player_obj.category_uuid = ids[player_obj.category_uuid];
-                    let new_player_request = await PlayersController.import(null, tournament_obj.uuid, player_obj, true);
-                  }
-
-                  for (let round_obj of tournament_obj.rounds) {
-                    round_obj.uuid = ids[round_obj.uuid];
-                    let new_round_request = await RoundsController.import(null, tournament_obj.uuid, round_obj);
-                    if(new_round_request.ok === 1){
-                      for (let pairing_obj of round_obj.pairings) {
-                        pairing_obj.uuid = ids[pairing_obj.uuid];
-                        pairing_obj.player_a_uuid = ids[pairing_obj.player_a_uuid];
-                        pairing_obj.player_b_uuid = (pairing_obj.player_b_uuid) ? ids[pairing_obj.player_b_uuid] : null;
-                        let new_pairing_request = await PairingsController.import(null, round_obj.uuid, pairing_obj);
-                        // if(pairing_obj.have_result){
-                        //   let update_pairing_request = await PairingsController.update(null, pairing_obj, true);
-                        // }
-                      }
-                    }
-                  }
-
-                  let first_round = await RoundsController.getByNumber(null, tournament_obj.uuid, 1);
-                  if (first_round && first_round.ok === 1) {
-                    let update_standings_request = await RoundsController.updateStandings(null,first_round.round.uuid);
-                  }
-                }
-              }
-
-              return { ok: 1, error: 0, uuid: file_event_obj.uuid };
-            });
-
-            if (import_result.ok === 1){
-              notify(e, "controllers.events.imported", { uuid: import_result.uuid });
-            }
-          }else{
-            let data_confirmed = data_request;
-            data_confirmed.is_replace_confirmed = true;
-
-
-            notify(e, "controllers.events.import.confirm",
-                {
-                  file_path: file_path,
-                  message: "O evento parece já estar cadastrado no sistema. Deseja sobreescrever os dados do arquivo no XadrezSuíço Emparceirador?",
-                  confirmed: data_confirmed
-                });
-          }
-
-        }else{
-
-          let data_confirmed = data_request;
-          data_confirmed.is_hash_confirmed = true;
-
-          notify(e, "controllers.events.import.confirm",
-              {
-                file_path: file_path,
-                message: "O arquivo parece ter sido alterado. Deseja importá-lo mesmo assim?",
-                confirmed: data_confirmed
-              });
-
-        }
-      });
-    }
+      return { ok: 1, error: 0, uuid: file_event_obj.uuid };
+    });
   } catch (error) {
-    return console.error(error);
+    console.error(error);
+    return importFailed(e, "A importação falhou: ".concat(error.message).concat(". Nada foi importado."));
   }
+
+  if (import_result && import_result.ok === 1) {
+    notify(e, "controllers.events.imported", { uuid: import_result.uuid });
+    return import_result;
+  }
+  return importFailed(e, "A importação falhou".concat((import_result && import_result.message) ? ": ".concat(import_result.message) : "").concat(". Nada foi importado."));
 }
 
 // Exportações em andamento, por evento. O arquivo é regravado a cada alteração,

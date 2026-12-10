@@ -444,19 +444,21 @@ async function generateCrosstableReport(e, tournament_uuid, round_number) {
 module.exports.crosstable = crosstable;
 
 // Premiação a partir da classificação da rodada (ver helpers/prize.helper.js).
-async function prizes(e, tournament_uuid, round_number) {
-  const tournament_request = await TournamentsController.get(null, tournament_uuid);
-  if (!tournament_request || tournament_request.ok !== 1) return { ok: 0, error: 1, message: "Torneio não encontrado." };
-  const tournament = tournament_request.tournament;
-  const standings_request = await listFromRoundNumber(null, tournament_uuid, Number(round_number));
-  if (!standings_request || standings_request.ok !== 1) return { ok: 0, error: 1, message: "Classificação da rodada não encontrada." };
-  const result = prizeHelper.build({
-    standings: standings_request.standings,
+function buildPrizes(tournament, standings) {
+  return prizeHelper.build({
+    standings,
     categories: tournament.categories,
     general_prizes: tournament.general_prizes,
     prize_policy: tournament.prize_policy,
   });
-  return { ok: 1, error: 0, prizes: result };
+}
+
+async function prizes(e, tournament_uuid, round_number) {
+  const tournament_request = await TournamentsController.get(null, tournament_uuid);
+  if (!tournament_request || tournament_request.ok !== 1) return { ok: 0, error: 1, message: "Torneio não encontrado." };
+  const standings_request = await listFromRoundNumber(null, tournament_uuid, Number(round_number));
+  if (!standings_request || standings_request.ok !== 1) return { ok: 0, error: 1, message: "Classificação da rodada não encontrada." };
+  return { ok: 1, error: 0, prizes: buildPrizes(tournament_request.tournament, standings_request.standings) };
 }
 
 async function generatePrizesReport(e, tournament_uuid, round_number) {
@@ -470,18 +472,40 @@ module.exports.prizes = prizes;
 
 // Arquivo TRF da FIDE com os resultados até a rodada (ver helpers/trf-export.helper.js).
 // options: { federation, city, chief_arbiter, deputy_arbiter }
-async function trf(e, tournament_uuid, round_number, options = {}) {
+// Torneio, classificação da rodada e emparceiramentos até ela (para TRF e relatório).
+async function loadRoundData(tournament_uuid, round_number) {
   const tournament_request = await TournamentsController.get(null, tournament_uuid);
   if (!tournament_request || tournament_request.ok !== 1) return { ok: 0, error: 1, message: "Torneio não encontrado." };
   const standings_request = await listFromRoundNumber(null, tournament_uuid, Number(round_number));
   if (!standings_request || standings_request.ok !== 1) return { ok: 0, error: 1, message: "Classificação da rodada não encontrada." };
   const pairings_request = await PairingsController.listForTiebreaks(tournament_uuid, Number(round_number));
   if (!pairings_request || pairings_request.ok !== 1) return pairings_request;
+  return { ok: 1, error: 0, tournament: tournament_request.tournament, standings: standings_request.standings, pairings: pairings_request.pairings };
+}
+
+// Pergunta onde salvar e grava o arquivo. dialog_options: { title, defaultPath, filters }.
+async function saveWithDialog(e, dialog_options, content, encoding) {
+  const win = (e && e.sender && BrowserWindow.fromWebContents(e.sender)) || BrowserWindow.getFocusedWindow();
+  const options = { ...dialog_options, properties: ["createDirectory"] };
+  const save_request = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+  if (save_request.canceled || !save_request.filePath) return { ok: 0, error: 0, canceled: 1 };
+  try {
+    await fs.promises.writeFile(save_request.filePath, content, encoding);
+  } catch (error) {
+    console.error(error);
+    return { ok: 0, error: 1, message: "Não foi possível salvar o arquivo (" + (error.code || error.message) + "). Se ele estiver aberto em outro programa, feche-o e tente de novo." };
+  }
+  return { ok: 1, error: 0, file_path: save_request.filePath };
+}
+
+async function trf(e, tournament_uuid, round_number, options = {}) {
+  const data = await loadRoundData(tournament_uuid, round_number);
+  if (!data || data.ok !== 1) return data;
   try {
     const content = trfExport.build({
-      tournament: tournament_request.tournament,
-      standings: standings_request.standings,
-      pairings: pairings_request.pairings,
+      tournament: data.tournament,
+      standings: data.standings,
+      pairings: data.pairings,
       round_count: Number(round_number),
       options: options || {},
     });
@@ -494,22 +518,11 @@ async function trf(e, tournament_uuid, round_number, options = {}) {
 async function exportTrf(e, tournament_uuid, round_number, options = {}) {
   const result = await trf(null, tournament_uuid, round_number, options);
   if (result.ok !== 1) return result;
-  const win = (e && e.sender && BrowserWindow.fromWebContents(e.sender)) || BrowserWindow.getFocusedWindow();
-  const dialog_options = {
+  return saveWithDialog(e, {
     title: "Salvar arquivo TRF da FIDE",
     defaultPath: "torneio-rodada-".concat(round_number).concat(".trf"),
     filters: [{ name: "Arquivo TRF da FIDE", extensions: ["trf", "txt"] }],
-    properties: ["createDirectory"],
-  };
-  const save_request = win ? await dialog.showSaveDialog(win, dialog_options) : await dialog.showSaveDialog(dialog_options);
-  if (save_request.canceled || !save_request.filePath) return { ok: 0, error: 0, canceled: 1 };
-  try {
-    await fs.promises.writeFile(save_request.filePath, result.trf, "ascii");
-  } catch (error) {
-    console.error(error);
-    return { ok: 0, error: 1, message: "Não foi possível salvar o arquivo TRF (" + (error.code || error.message) + "). Se ele estiver aberto em outro programa, feche-o e tente de novo." };
-  }
-  return { ok: 1, error: 0, file_path: save_request.filePath };
+  }, result.trf, "ascii");
 }
 
 module.exports.trf = trf;
@@ -518,21 +531,11 @@ module.exports.trf = trf;
 // premiação, rodadas e jogadores), para exportar em Excel ou HTML
 // (helpers/tournament-report.helper.js).
 async function report(e, tournament_uuid, round_number) {
-  const tournament_request = await TournamentsController.get(null, tournament_uuid);
-  if (!tournament_request || tournament_request.ok !== 1) return { ok: 0, error: 1, message: "Torneio não encontrado." };
-  const tournament = tournament_request.tournament;
-  const standings_request = await listFromRoundNumber(null, tournament_uuid, Number(round_number));
-  if (!standings_request || standings_request.ok !== 1) return { ok: 0, error: 1, message: "Classificação da rodada não encontrada." };
-  const pairings_request = await PairingsController.listForTiebreaks(tournament_uuid, Number(round_number));
-  if (!pairings_request || pairings_request.ok !== 1) return pairings_request;
+  const data = await loadRoundData(tournament_uuid, round_number);
+  if (!data || data.ok !== 1) return data;
+  const tournament = data.tournament;
   try {
     const players = await Players.findAll({ where: { tournamentUuid: tournament_uuid }, include: [{ model: Categories, as: "category" }] });
-    const prizes_result = prizeHelper.build({
-      standings: standings_request.standings,
-      categories: tournament.categories,
-      general_prizes: tournament.general_prizes,
-      prize_policy: tournament.prize_policy,
-    });
     let last_round = Number(tournament.rounds_number);
     if (tournament.tournament_type !== "SWISS") {
       const last_round_request = await RoundsController.getLastRound(null, tournament_uuid);
@@ -542,11 +545,11 @@ async function report(e, tournament_uuid, round_number) {
       last_round,
       event: tournament.event,
       tournament,
-      standings: standings_request.standings,
+      standings: data.standings,
       players: await PlayerDTO.convertToExportList(players),
-      pairings: pairings_request.pairings,
+      pairings: data.pairings,
       round_count: Number(round_number),
-      prizes: prizes_result,
+      prizes: buildPrizes(tournament, data.standings),
     });
     return { ok: 1, error: 0, report: content };
   } catch (error) {
@@ -561,7 +564,7 @@ const REPORT_FORMATS = {
 };
 
 function fileNamePart(text) {
-  return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
+  return trfExport.ascii(text).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
 }
 
 async function exportReport(e, tournament_uuid, round_number, format) {
@@ -576,22 +579,11 @@ async function exportReport(e, tournament_uuid, round_number, format) {
     console.error(error);
     return { ok: 0, error: 1, message: "Não foi possível gerar o arquivo: " + error.message + "." };
   }
-  const win = (e && e.sender && BrowserWindow.fromWebContents(e.sender)) || BrowserWindow.getFocusedWindow();
-  const dialog_options = {
+  return saveWithDialog(e, {
     title: spec.title,
     defaultPath: (fileNamePart(result.report.tournament_name) || "torneio").concat("-rodada-").concat(String(round_number)).concat(".").concat(spec.extension),
     filters: [{ name: spec.filter, extensions: [spec.extension] }],
-    properties: ["createDirectory"],
-  };
-  const save_request = win ? await dialog.showSaveDialog(win, dialog_options) : await dialog.showSaveDialog(dialog_options);
-  if (save_request.canceled || !save_request.filePath) return { ok: 0, error: 0, canceled: 1 };
-  try {
-    await fs.promises.writeFile(save_request.filePath, content);
-  } catch (error) {
-    console.error(error);
-    return { ok: 0, error: 1, message: "Não foi possível salvar o arquivo (" + (error.code || error.message) + "). Se ele estiver aberto em outro programa, feche-o e tente de novo." };
-  }
-  return { ok: 1, error: 0, file_path: save_request.filePath };
+  }, content);
 }
 
 module.exports.report = report;

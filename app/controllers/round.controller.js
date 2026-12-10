@@ -588,13 +588,11 @@ async function generateFirstRoundSwiss(tournament){
     // Grupos de pontuação da 1ª rodada: um só ou, no suíço acelerado, o grupo
     // de cima (GA, com pontos virtuais) e o de baixo. Se o GA ficar ímpar
     // (jogador ausente), o último dele desce para o outro grupo.
-    let groups = [players];
-    if (baku.isBaku(tournament) && baku.virtualPoints(1, baku.scheduleRounds(tournament)) > 0) {
-      let group_a = players.filter(p => baku.inGroupA(p, tournament.acceleration_ga_size));
-      let group_b = players.filter(p => !baku.inGroupA(p, tournament.acceleration_ga_size));
-      if (group_a.length % 2 === 1) group_b.unshift(group_a.pop());
-      groups = [group_a, group_b].filter(g => g.length > 0);
-    }
+    let group_a = [];
+    let group_b = [];
+    for (let p of players) (baku.playerVirtualPoints(tournament, p, 1) > 0 ? group_a : group_b).push(p);
+    if (group_a.length % 2 === 1) group_b.unshift(group_a.pop());
+    let groups = [group_a, group_b].filter(g => g.length > 0);
 
     // Em cada grupo, a metade de cima enfrenta a de baixo (1×(n/2+1), 2×(n/2+2)...).
     // Cor (C.04.3): o de cima de cada mesa fica com a cor inicial do torneio se
@@ -677,9 +675,7 @@ async function generateAnotherRoundSwiss(tournament, last_round) {
 
     // Pontuação de emparceiramento (em meios pontos): pontos + virtuais da
     // aceleração, se houver (helpers/baku.helper.js).
-    let virtual_points = (baku.isBaku(tournament) && baku.inGroupA(player_to_send.player, tournament.acceleration_ga_size))
-      ? baku.virtualPoints(round_number, baku.scheduleRounds(tournament)) : 0;
-    player_to_send.score = (pairings.points + virtual_points) * 2;
+    player_to_send.score = (pairings.points + baku.playerVirtualPoints(tournament, player_to_send.player, round_number)) * 2;
     if (!scores.includes(player_to_send.score)) {
       scores.push(player_to_send.score);
     }

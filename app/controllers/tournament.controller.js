@@ -250,6 +250,10 @@ async function updateSteps(uuid, tournament){
   let forfeit_win_points = normalizeForfeitWinPoints(tournament.forfeit_win_points);
   let bye_points = normalizeByePoints(tournament.bye_points);
 
+  // Cor inicial, aceleração e turno e returno definem o emparceiramento desde a
+  // 1ª rodada (a cor inicial já foi sorteada/usada): depois dela não mudam.
+  let pairing_setup = (paired_rounds > 0) ? current : tournament;
+
   await Tournaments.update({
     name: tournament.name,
     tournament_type: tournament.tournament_type,
@@ -260,16 +264,14 @@ async function updateSteps(uuid, tournament){
     forfeit_win_points: forfeit_win_points,
     bye_points: bye_points,
     fide_color_exception: tournament.fide_color_exception === true,
-    // Depois da 1ª rodada a cor inicial já foi usada (e o sorteio, feito): não muda.
-    initial_color: (paired_rounds > 0) ? TournamentDTO.initialColor(current.initial_color) : TournamentDTO.initialColor(tournament.initial_color),
+    initial_color: TournamentDTO.initialColor(pairing_setup.initial_color),
     requested_bye_points: TournamentDTO.byePointsOr(tournament.requested_bye_points, 0.5),
     requested_bye_max: TournamentDTO.nonNegativeInt(tournament.requested_bye_max),
     requested_bye_last_rounds: TournamentDTO.nonNegativeInt(tournament.requested_bye_last_rounds),
     general_prizes: TournamentDTO.nonNegativeInt(tournament.general_prizes),
     prize_policy: TournamentDTO.prizePolicy(tournament.prize_policy),
-    // Definem o emparceiramento desde a 1ª rodada: depois dela não mudam.
-    acceleration: (paired_rounds > 0) ? TournamentDTO.acceleration(current.acceleration) : TournamentDTO.acceleration(tournament.acceleration),
-    double_round_robin: (paired_rounds > 0) ? current.double_round_robin === true : tournament.double_round_robin === true,
+    acceleration: TournamentDTO.acceleration(pairing_setup.acceleration),
+    double_round_robin: pairing_setup.double_round_robin === true,
   },{
     where:{
       uuid:uuid

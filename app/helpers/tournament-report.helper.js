@@ -7,6 +7,7 @@
 // controller: controllers/standing.controller.js, exportReport).
 const crosstableHelper = require('./crosstable.helper');
 const tiebreakHelper = require('./tiebreak.helper');
+const unplayedRounds = require('./unplayed-rounds.helper');
 const { buildXlsx, xmlEscape } = require('./xlsx-writer.helper');
 
 const HALF = '½';
@@ -38,21 +39,8 @@ function boardResult(p) {
     return label + ' (' + pointsText(p.player_a_result) + ')';
   }
   if (!p.have_result) return '';
-  const side = (result, own_wo, other_wo) => {
-    if (own_wo) return '-';
-    if (other_wo) return '+';
-    return (Number(result) >= 1) ? '1' : (Number(result) >= 0.5 ? HALF : '0');
-  };
+  const side = (result, own_wo, other_wo) => own_wo ? '-' : (other_wo ? '+' : crosstableHelper.resultText(result));
   return side(p.player_a_result, p.player_a_wo, p.player_b_wo) + ' - ' + side(p.player_b_result, p.player_b_wo, p.player_a_wo);
-}
-
-// Pontos que cada jogador levou da mesa (mesma regra da classificação:
-// quem perdeu por W.O. não soma, mesmo que o resultado diga outra coisa).
-function pointsFromBoard(p, seat) {
-  if (!p.have_result) return 0;
-  const wo = (seat === 'a') ? p.player_a_wo : p.player_b_wo;
-  if (wo) return 0;
-  return Number((seat === 'a') ? p.player_a_result : p.player_b_result) || 0;
 }
 
 function standingsSection(tournament, standings) {
@@ -81,27 +69,36 @@ function crosstableSection(tournament, standings, pairings, round_count) {
   const notes = [];
   let columns;
   let rows;
+  let widths;
   if (table.type === 'SCHURING') {
+    widths = [5, 30, 7];
     columns = ['#', 'Nome', 'Rating'].concat(table.columns.map(String)).concat(['Pts', 'Pos.']);
     rows = table.rows.map(r => [r.rank, r.name, ratingOrEmpty(r.rating)].concat(r.cells.map(c => c.text)).concat([r.points, r.place]));
     notes.push('# = número da linha. Em cada casa, o resultado do jogador da linha contra o da coluna (no turno e returno, os dois resultados).');
   } else {
+    widths = [5, 5, 30, 7];
     columns = ['#', 'Nº', 'Nome', 'Rating'].concat(table.columns.map(r => 'R' + r)).concat(['Pts', 'Pos.']);
     rows = table.rows.map(r => [r.rank, r.start_number, r.name, ratingOrEmpty(r.rating)]
       .concat(r.cells.map(c => [c.text + (c.color || ''), c.result || ''].filter(Boolean).join(' ')))
       .concat([r.points, r.place]));
     notes.push('# = número da linha. Em cada rodada: # do adversário, cor (b = Brancas, p = Pretas) e resultado (+ / - = W.O.). "bye" = bye do emparceiramento; "—" = não jogou.');
   }
-  const widths = (table.type === 'SCHURING') ? [5, 30, 7] : [5, 5, 30, 7];
   return { id: 'tabela-cruzada', title: 'Tabela cruzada', columns, rows, notes, widths };
 }
 
 function roundSections(players, pairings, round_count) {
   const by_uuid = new Map(players.map(p => [p.uuid, p]));
+  const by_round = new Map();
+  for (const p of pairings) {
+    if (!by_round.has(p.round_number)) by_round.set(p.round_number, []);
+    by_round.get(p.round_number).push(p);
+  }
+  // Pontos de cada jogador antes da rodada, pela mesma regra da classificação
+  // (unplayedRounds.classify: sem resultado ou derrota por W.O. = 0).
   const totals = new Map();
   const sections = [];
   for (let round = 1; round <= round_count; round++) {
-    const boards = pairings.filter(p => p.round_number === round)
+    const boards = (by_round.get(round) || [])
       .sort((a, b) => (!a.player_b_uuid - !b.player_b_uuid) || ((Number(a.number) || 0) - (Number(b.number) || 0)));
     const before = (uuid) => totals.get(uuid) || 0;
     const rows = boards.map(p => {
@@ -109,14 +106,14 @@ function roundSections(players, pairings, round_count) {
       const b = p.player_b_uuid ? (by_uuid.get(p.player_b_uuid) || {}) : null;
       return [
         p.player_b_uuid ? (Number(p.number) || '') : '',
-        a.start_number, a.name || '', Number(before(p.player_a_uuid)),
+        a.start_number, a.name || '', before(p.player_a_uuid),
         boardResult(p),
-        b ? b.start_number : '', b ? (b.name || '') : '', b ? Number(before(p.player_b_uuid)) : '',
+        b ? b.start_number : '', b ? (b.name || '') : '', b ? before(p.player_b_uuid) : '',
       ];
     });
     for (const p of boards) {
-      totals.set(p.player_a_uuid, before(p.player_a_uuid) + pointsFromBoard(p, 'a'));
-      if (p.player_b_uuid) totals.set(p.player_b_uuid, before(p.player_b_uuid) + pointsFromBoard(p, 'b'));
+      totals.set(p.player_a_uuid, before(p.player_a_uuid) + unplayedRounds.classify(p, 'a').points);
+      if (p.player_b_uuid) totals.set(p.player_b_uuid, before(p.player_b_uuid) + unplayedRounds.classify(p, 'b').points);
     }
     sections.push({
       id: 'rodada-' + round,
@@ -187,13 +184,15 @@ function build({ event, tournament, standings, players, pairings, round_count, p
   };
 }
 
+// Cada seção vira uma aba: título do torneio, título da seção, linha em branco
+// e cabeçalho das colunas (as 4 linhas ficam em negrito e congeladas).
 function toXlsx(report) {
+  const title = [report.event_name, report.tournament_name].filter(Boolean).join(' - ') + ' (' + report.subtitle + ')';
   return buildXlsx(report.sections.map(section => {
-    const title = [report.event_name, report.tournament_name].filter(Boolean).join(' - ') + ' (' + report.subtitle + ')';
-    const rows = [[{ value: title, bold: true }], [{ value: section.title, bold: true }], [], section.columns.map(c => ({ value: c, bold: true }))]
+    const rows = [[title], [section.title], [], section.columns]
       .concat(section.rows)
       .concat(section.notes.length > 0 ? [[]].concat(section.notes.map(n => [n])) : []);
-    return { name: section.title, rows, widths: section.widths };
+    return { name: section.title, rows, header_rows: 4, widths: section.widths };
   }));
 }
 
@@ -219,7 +218,7 @@ function toHtml(report) {
     out.push('<h3 id="' + s.id + '">' + esc(s.title) + '</h3><div class="wrap"><table><thead><tr>'
       + s.columns.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>');
     for (const row of s.rows) {
-      out.push('<tr>' + row.map(cell => (typeof cell === 'number') ? '<td class="n">' + esc(cell) + '</td>' : '<td>' + esc(cell) + '</td>').join('') + '</tr>');
+      out.push('<tr>' + row.map(cell => '<td' + ((typeof cell === 'number') ? ' class="n"' : '') + '>' + esc(cell) + '</td>').join('') + '</tr>');
     }
     out.push('</tbody></table></div>');
     if (s.notes.length > 0) out.push('<p class="notes">' + s.notes.map(esc).join('<br>') + '</p>');

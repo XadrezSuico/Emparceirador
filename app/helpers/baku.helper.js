@@ -17,7 +17,7 @@
 //   emparceiramento = pontos + virtuais). A classificação não muda.
 // - Só vale com vitória = 2 empates e derrota = 0, que é o caso do programa.
 
-const WIN_POINTS = 1;
+const { WIN_POINTS } = require('./unplayed-rounds.helper');
 
 function isBaku(tournament) {
   return Boolean(tournament) && tournament.tournament_type === 'SWISS' && tournament.acceleration === 'BAKU';
@@ -52,20 +52,24 @@ function inGroupA(player, ga_size) {
   return Number.isFinite(start) && start >= 1 && start <= Number(ga_size || 0);
 }
 
-// Pontos virtuais de cada rodada 1..up_to_round para os jogadores do GA:
-// Map uuid -> [virtuais da rodada 1, da rodada 2, ...]. Vazio se o torneio
-// não é acelerado.
+// Pontos virtuais do jogador na rodada (0 se o torneio não é acelerado ou o
+// jogador não está no GA). Único ponto de entrada para os emparceiradores.
+function playerVirtualPoints(tournament, player, round) {
+  if (!isBaku(tournament) || !inGroupA(player, tournament.acceleration_ga_size)) return 0;
+  return virtualPoints(round, scheduleRounds(tournament));
+}
+
+// Pontos virtuais de cada rodada 1..up_to_round, para o bbpPairings:
+// Map uuid -> [virtuais da rodada 1, da rodada 2, ...], só com os jogadores
+// que têm algum ponto virtual (vazio se o torneio não é acelerado).
 function accelerationTable(tournament, players, up_to_round) {
   const table = new Map();
-  if (!isBaku(tournament)) return table;
-  const ga_size = Number(tournament.acceleration_ga_size) || 0;
-  const values = [];
-  for (let round = 1; round <= up_to_round; round++) values.push(virtualPoints(round, scheduleRounds(tournament)));
-  if (values.every(v => v === 0)) return table;
   for (const player of players) {
-    if (inGroupA(player, ga_size)) table.set(player.uuid, values);
+    const values = [];
+    for (let round = 1; round <= up_to_round; round++) values.push(playerVirtualPoints(tournament, player, round));
+    if (values.some(v => v !== 0)) table.set(player.uuid, values);
   }
   return table;
 }
 
-module.exports = { isBaku, groupASize, acceleratedRounds, virtualPoints, scheduleRounds, inGroupA, accelerationTable, WIN_POINTS };
+module.exports = { isBaku, groupASize, acceleratedRounds, virtualPoints, scheduleRounds, inGroupA, playerVirtualPoints, accelerationTable };

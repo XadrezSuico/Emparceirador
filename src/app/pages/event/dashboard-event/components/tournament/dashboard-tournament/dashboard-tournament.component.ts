@@ -277,9 +277,12 @@ export class DashboardTournamentComponent implements OnInit {
   }
 
   // Resumo da aceleração Baku (FIDE C.04.7) para o número de rodadas em edição.
+  // Mesma regra de app/helpers/baku.helper.js (FIDE C.04.7), aqui só para o texto
+  // de ajuda, que acompanha o número de rodadas enquanto o árbitro edita.
   bakuDescription(): string {
-    // Depois da 1ª rodada vale o número de rodadas gravado nela.
-    const rounds = (this.last_round_number > 0 && this.tournament.acceleration_rounds)
+    // Depois da 1ª rodada valem o número de rodadas e o grupo de cima gravados nela.
+    const paired = this.last_round_number > 0;
+    const rounds = (paired && this.tournament.acceleration_rounds)
       ? Number(this.tournament.acceleration_rounds)
       : Number(this.tournament_edit.rounds_number) || 0;
     const accelerated = Math.ceil(rounds / 2);
@@ -288,7 +291,7 @@ export class DashboardTournamentComponent implements OnInit {
     const range = (from: number, to: number) => (from === to) ? String(from) : String(from).concat(" a ").concat(String(to));
     let text = "Com ".concat(String(rounds)).concat(" rodadas: 1 ponto virtual nas rodadas ").concat(range(1, full));
     if (accelerated > full) text = text.concat(" e ½ ponto nas rodadas ").concat(range(full + 1, accelerated));
-    const ga = (this.last_round_number > 0 && this.tournament.acceleration_ga_size)
+    const ga = (paired && this.tournament.acceleration_ga_size)
       ? "nºs 1 a ".concat(String(this.tournament.acceleration_ga_size))
       : "a primeira metade dos inscritos, arredondada para cima até um número par";
     return text.concat(". Grupo de cima: ").concat(ga).concat(".");

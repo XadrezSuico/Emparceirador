@@ -175,35 +175,30 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
     });
     if (!form.isConfirmed) return;
     localStorage.setItem('trf_options', JSON.stringify(form.value));
+    await this.saveExport('Não foi possível exportar o TRF.', "controller.standings.exportTrf", form.value);
+  }
+
+  // Chama a exportação no processo principal (que abre o "Salvar como") e
+  // avisa o resultado; cancelar o "Salvar como" não mostra nada.
+  private async saveExport(error_text: string, channel: string, ...args: unknown[]) {
     this.is_requesting_emmiter.emit(true);
     let result;
     try {
-      result = await this.electronService.ipcRenderer.invoke("controller.standings.exportTrf", this.internal_tournament.uuid, this.selected_round_number, form.value);
+      result = await this.electronService.ipcRenderer.invoke(channel, this.internal_tournament.uuid, this.selected_round_number, ...args);
     } finally {
       this.is_requesting_emmiter.emit(false);
     }
     if (result && result.ok === 1) {
       Swal.fire({ title: 'Arquivo salvo', text: result.file_path, icon: 'success' });
     } else if (result && !result.canceled) {
-      Swal.fire({ title: 'Erro', text: result.message || 'Não foi possível exportar o TRF.', icon: 'error' });
+      Swal.fire({ title: 'Erro', text: result.message || error_text, icon: 'error' });
     }
   }
 
   // Relatório completo até a rodada selecionada, em planilha do Excel (uma aba
   // por tabela) ou página HTML.
   async exportReport(format: 'xlsx' | 'html') {
-    this.is_requesting_emmiter.emit(true);
-    let result;
-    try {
-      result = await this.electronService.ipcRenderer.invoke("controller.standings.exportReport", this.internal_tournament.uuid, this.selected_round_number, format);
-    } finally {
-      this.is_requesting_emmiter.emit(false);
-    }
-    if (result && result.ok === 1) {
-      Swal.fire({ title: 'Arquivo salvo', text: result.file_path, icon: 'success' });
-    } else if (result && !result.canceled) {
-      Swal.fire({ title: 'Erro', text: result.message || 'Não foi possível exportar.', icon: 'error' });
-    }
+    await this.saveExport('Não foi possível exportar.', "controller.standings.exportReport", format);
   }
 
   async printPrizes() {

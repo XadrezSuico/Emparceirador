@@ -3,8 +3,9 @@ import { PlayersTournamentComponent } from './../players-tournament/players-tour
 import { PairingsTournamentComponent } from './../pairings-tournament/pairings-tournament.component';
 import { Ordering } from './../../../../../../_interfaces/_enums/_ordering';
 import { Component, EventEmitter, Input, OnInit, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
-import { faArrowAltCircleDown, faArrowAltCircleUp, faEdit, faListAlt, faTimesCircle } from '@fortawesome/free-regular-svg-icons';
-import { faChessBoard, faMedal, faUsers, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
+import { faArrowAltCircleDown, faArrowAltCircleUp, faListAlt, faQuestionCircle, faTimesCircle } from '@fortawesome/free-regular-svg-icons';
+import { faChessBoard, faCog, faMedal, faUsers, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
+import { NgbNav, NgbNavChangeEvent } from '@ng-bootstrap/ng-bootstrap';
 import { ElectronService } from '../../../../../../core/services';
 import { Tournament } from '../../../../../../_interfaces/tournament';
 import { TournamentType } from '../../../../../../_interfaces/_enums/_tournament_type';
@@ -25,7 +26,8 @@ export class DashboardTournamentComponent implements OnInit {
   pairings_icon = faChessBoard;
   results_icon = faListAlt;
   categories_icon = faMedal;
-  edit_icon = faEdit;
+  edit_icon = faCog;
+  help_icon = faQuestionCircle;
 
   add_icon = faPlusCircle;
   up_icon = faArrowAltCircleUp;
@@ -40,6 +42,12 @@ export class DashboardTournamentComponent implements OnInit {
 
   @ViewChild(CategoriesTournamentComponent)
   private categoriesTournamentComponent: CategoriesTournamentComponent;
+
+  @ViewChild('nav')
+  private nav: NgbNav;
+
+  // Configuração como estava no banco (para saber se há alterações não salvas).
+  private config_snapshot: string = '';
 
   list_orderings = [
     {
@@ -103,7 +111,8 @@ export class DashboardTournamentComponent implements OnInit {
     tournament_type: TournamentType.SWISS,
     forfeit_win_points: 1,
     bye_points: 1,
-    fide_color_exception: false,
+    // Torneio novo: exceção de cor da FIDE e "Sobrenome, Nome" ligados por padrão.
+    fide_color_exception: true,
     initial_color: "WHITE",
     requested_bye_points: 0.5,
     requested_bye_max: 0,
@@ -112,7 +121,7 @@ export class DashboardTournamentComponent implements OnInit {
     prize_policy: "ONE_PRIZE",
     acceleration: "NONE",
     double_round_robin: false,
-    names_surname_first: false
+    names_surname_first: true
   };
 
   last_round_number:number = 0;
@@ -149,6 +158,7 @@ export class DashboardTournamentComponent implements OnInit {
 
 
       this.registerNotSelectedOrdering();
+      this.config_snapshot = JSON.stringify(this.tournament_edit);
 
       await this.getLastRound();
 
@@ -168,7 +178,8 @@ export class DashboardTournamentComponent implements OnInit {
 
 
 
-  async save(){
+  // Devolve true se gravou.
+  async save(): Promise<boolean>{
     let retorno;
     if(this.tournament_uuid){
       if(this.last_round_number > this.tournament_edit.rounds_number && this.tournament_edit.tournament_type === TournamentType.SWISS){
@@ -201,6 +212,7 @@ export class DashboardTournamentComponent implements OnInit {
           if(this.last_round_number > 0){
             await this.updateStandings();
           }
+          return true;
         }else{
           Swal.fire({
             title: 'Erro!',
@@ -233,7 +245,7 @@ export class DashboardTournamentComponent implements OnInit {
           rounds_number:0,
           forfeit_win_points: 1,
           bye_points: 1,
-          fide_color_exception: false,
+          fide_color_exception: true,
           initial_color: "WHITE",
           requested_bye_points: 0.5,
           requested_bye_max: 0,
@@ -242,7 +254,7 @@ export class DashboardTournamentComponent implements OnInit {
           prize_policy: "ONE_PRIZE",
           acceleration: "NONE",
           double_round_robin: false,
-          names_surname_first: false
+          names_surname_first: true
         };
 
         Swal.fire({
@@ -264,9 +276,37 @@ export class DashboardTournamentComponent implements OnInit {
         });
       }
     }
-
+    return false;
   }
 
+  isConfigDirty(): boolean {
+    return !!this.tournament_uuid && this.config_snapshot !== '' && JSON.stringify(this.tournament_edit) !== this.config_snapshot;
+  }
+
+  // Ao sair da Configuração com alterações não salvas, pergunta o que fazer.
+  // Não salva sozinho: salvar pode recalcular rodadas já jogadas (pontos do bye
+  // e do W.O.) ou ser recusado (ex.: número de rodadas menor que o jogado).
+  async onNavChange(event: NgbNavChangeEvent){
+    if(event.activeId !== 'config' || !this.isConfigDirty()) return;
+    event.preventDefault();
+    let answer = await Swal.fire({
+      title: 'Salvar a configuração?',
+      text: 'Há alterações na configuração do torneio que ainda não foram salvas.',
+      icon: 'question',
+      showDenyButton: true,
+      showCancelButton: true,
+      confirmButtonText: 'Salvar',
+      denyButtonText: 'Descartar alterações',
+      cancelButtonText: 'Continuar editando',
+    });
+    if(answer.isConfirmed){
+      if(await this.save()) this.nav.select(event.nextId);
+    }else if(answer.isDenied){
+      this.tournament_edit = JSON.parse(this.config_snapshot);
+      this.registerNotSelectedOrdering();
+      this.nav.select(event.nextId);
+    }
+  }
 
   getSystemType(){
     switch(this.tournament.tournament_type){
@@ -358,6 +398,7 @@ export class DashboardTournamentComponent implements OnInit {
             this.tournament = tournament_request.tournament;
             this.tournament_edit = JSON.parse(JSON.stringify(tournament_request.tournament));
             this.registerNotSelectedOrdering();
+            this.config_snapshot = JSON.stringify(this.tournament_edit);
           }
         }
 

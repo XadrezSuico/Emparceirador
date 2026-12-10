@@ -3,7 +3,7 @@ import { Pipe, PipeTransform } from '@angular/core';
 // Nome do jogador como o torneio pede: "Sobrenome, Nome" se a opção
 // names_surname_first estiver ligada, senão como foi cadastrado.
 // Mesma regra de app/helpers/name.helper.js (FIDE TRF e ABNT NBR 6023):
-// "William Nascimento Oliveira" -> "Oliveira, William Nascimento";
+// "João Pedro Almeida" -> "Almeida, João Pedro";
 // Filho/Júnior/Neto/Sobrinho ficam com o sobrenome; nome com vírgula não muda.
 const SUFFIXES = new Set(['filho', 'filha', 'junior', 'júnior', 'jr', 'jr.', 'neto', 'neta', 'sobrinho', 'sobrinha']);
 

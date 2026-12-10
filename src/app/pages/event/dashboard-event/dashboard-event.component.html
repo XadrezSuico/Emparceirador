@@ -15,11 +15,17 @@
     </div>
     <div class="form-group">
       <label for="date_start">Data Inicial:</label>
-      <input type="text" name="date_start" id="date_start" class="form-control" [(ngModel)]="edit_event.date_start" mask="00/00/0000" [dropSpecialCharacters]="false" />
+      <div class="input-group">
+        <input type="text" name="date_start" id="date_start" class="form-control" placeholder="DD/MM/AAAA" [(ngModel)]="edit_event.date_start" mask="00/00/0000" [dropSpecialCharacters]="false" />
+        <button class="btn btn-outline-secondary" type="button" (click)="setToday('date_start')">Hoje</button>
+      </div>
     </div>
     <div class="form-group">
       <label for="date_finish">Data Final:</label>
-      <input type="text" name="date_finish" id="date_finish" class="form-control" [(ngModel)]="edit_event.date_finish" mask="00/00/0000" [dropSpecialCharacters]="false" />
+      <div class="input-group">
+        <input type="text" name="date_finish" id="date_finish" class="form-control" placeholder="DD/MM/AAAA" [(ngModel)]="edit_event.date_finish" mask="00/00/0000" [dropSpecialCharacters]="false" />
+        <button class="btn btn-outline-secondary" type="button" (click)="setToday('date_finish')">Hoje</button>
+      </div>
     </div>
     <div class="form-group">
       <label for="time_control">Controle de Tempo:</label>
@@ -44,25 +50,35 @@
 <div class="content-box">
   <div class="row">
     <div class="col-md-12">
+      <!-- Dados do evento: recolhidos por padrão, para sobrar tela para os torneios. -->
       <div class="card mt-1">
-        <div class="card-header">
-          Editar Evento (#{{event_uuid}})
-        </div>
-        <div class="card-body">
+        <div class="card-header d-flex align-items-center gap-2 event-header">
+          <button type="button" class="btn btn-sm btn-link p-0 text-reset text-decoration-none flex-grow-1 text-start"
+            (click)="toggleEventDetails()" [attr.aria-expanded]="show_event_details"
+            [title]="show_event_details ? 'Recolher os dados do evento' : 'Mostrar os dados do evento'">
+            <fa-icon [icon]="show_event_details ? faChevronUp : faChevronDown"></fa-icon>
+            <strong> Evento: {{event?.name}}</strong>
+            @if (event && !show_event_details) {
+              <span class="text-muted small ms-2">{{event.place}} · {{event.date_start}} - {{event.date_finish}} · {{getTimeControl()}}</span>
+            }
+          </button>
           @if (event) {
-            <div>
-              <p>Nome:</p>
-              <h4>{{event.name}}</h4>
-              <p>Local:</p>
-              <h4>{{event.place}}</h4>
-              <p>Período:</p>
-              <h4>{{event.date_start}} - {{event.date_finish}}</h4>
-              <p>Controle de Tempo:</p>
-              <h4>{{getTimeControl()}}</h4>
-              <button type="button" (click)="edit(eventForm)" class="btn btn-success">Editar</button>
-            </div>
+            <button type="button" (click)="edit(eventForm)" class="btn btn-sm btn-success">Editar Evento</button>
           }
         </div>
+        @if (event && show_event_details) {
+          <div class="card-body">
+            <p>Nome:</p>
+            <h4>{{event.name}}</h4>
+            <p>Local:</p>
+            <h4>{{event.place}}</h4>
+            <p>Período:</p>
+            <h4>{{event.date_start}} - {{event.date_finish}}</h4>
+            <p>Controle de Tempo:</p>
+            <h4>{{getTimeControl()}}</h4>
+            <small class="text-muted">Código do evento: {{event_uuid}}</small>
+          </div>
+        }
       </div>@if (event) {
       <div class="card mt-1">
         <div class="card-header">

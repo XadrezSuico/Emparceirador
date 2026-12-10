@@ -98,7 +98,7 @@ test('etapa 3: suíço acelerado (Baku) e exportação em Excel e HTML', async (
     await win.getByText('Aberto Acelerado').first().click();
 
     // Aceleração Baku: com 5 rodadas, 1 ponto virtual nas rodadas 1-2 e ½ na 3.
-    await win.getByRole('tab', { name: 'Editar' }).click();
+    await win.getByRole('tab', { name: 'Configuração' }).click();
     await win.locator('#acceleration').selectOption('BAKU');
     await expect(win.locator('#acceleration ~ small')).toContainText('1 ponto virtual nas rodadas 1 a 2 e ½ ponto nas rodadas 3');
     await saveEdit(win);
@@ -142,7 +142,7 @@ test('etapa 3: suíço acelerado (Baku) e exportação em Excel e HTML', async (
     expect(html).toContain('<h1>Festival Etapa 3</h1>');
     expect(html).toContain('Aberto Acelerado — Até a rodada 2');
     for (const title of ['Classificação', 'Tabela cruzada', 'Rodada 1', 'Rodada 2', 'Jogadores']) expect(html).toContain('>' + title + '</h3>');
-    expect(html).toContain('Fábio Melo');
+    expect(html).toContain('Melo, Fábio'); // "Sobrenome, Nome" ligado por padrão
     FS.mkdirSync(SHOTS, { recursive: true });
     FS.copyFileSync(files.xlsx, PATH.join(SHOTS, 'etapa3-torneio.xlsx'));
     FS.copyFileSync(files.html, PATH.join(SHOTS, 'etapa3-torneio.html'));
@@ -175,7 +175,7 @@ test('etapa 3: todos-contra-todos em turno e returno', async () => {
     expect(await confirmSwal(win)).toContain('Torneio criado com sucesso');
     await win.getByText('Fechado').first().click();
 
-    await win.getByRole('tab', { name: 'Editar' }).click();
+    await win.getByRole('tab', { name: 'Configuração' }).click();
     await win.locator('#double_round_robin').check();
     await saveEdit(win);
     await expect(win.getByText('Todos-contra-todos, turno e returno')).toBeVisible();
@@ -189,7 +189,7 @@ test('etapa 3: todos-contra-todos em turno e returno', async () => {
     await expect(win.locator('#round_number option')).toHaveText(['0', '1', '2', '3', '4', '5', '6']);
     await expect(win.getByRole('heading', { name: 'Rodada Atual: 6' })).toBeVisible();
     // O edital fica travado depois do emparceiramento.
-    await win.getByRole('tab', { name: 'Editar' }).click();
+    await win.getByRole('tab', { name: 'Configuração' }).click();
     await expect(win.locator('#double_round_robin')).toBeDisabled();
     await expect(win.locator('#double_round_robin')).toBeChecked();
 
@@ -211,29 +211,29 @@ test('nomes como "Sobrenome, Nome" (opção do torneio)', async () => {
     expect(await confirmSwal(win)).toContain('Torneio criado com sucesso');
     await win.getByText('Aberto Nomes').first().click();
 
-    await win.getByRole('tab', { name: 'Editar' }).click();
-    await win.locator('#names_surname_first').check();
-    await saveEdit(win);
+    // Ligado por padrão em torneio novo.
+    await win.getByRole('tab', { name: 'Configuração' }).click();
+    await expect(win.locator('#names_surname_first')).toBeChecked();
 
-    await addPlayers(win, [['William Nascimento Oliveira', '2000'], ['William Nascimento', '1900'], ['José Almeida Filho', '1800'], ['Oliveira, Ana', '1700']]);
+    await addPlayers(win, [['João Pedro Almeida', '2000'], ['João Pedro', '1900'], ['José Almeida Filho', '1800'], ['Oliveira, Ana', '1700']]);
     // Lista de jogadores: nomes no formato pedido; o cadastrado não muda.
-    await expect(win.locator('table').getByText('Oliveira, William Nascimento')).toBeVisible();
+    await expect(win.locator('table').getByText('Almeida, João Pedro')).toBeVisible();
 
     await win.getByRole('tab', { name: 'Emparceiramentos' }).click();
     await win.getByRole('button', { name: 'Emparceirar Rodada' }).click();
     await confirmSwal(win);
     const pairings_table = win.getByLabel('Emparceiramentos').locator('tbody');
     const text = await pairings_table.innerText();
-    for (const name of ['Oliveira, William Nascimento', 'Nascimento, William', 'Almeida Filho, José', 'Oliveira, Ana']) expect(text).toContain(name);
-    expect(text).not.toContain('William Nascimento Oliveira');
+    for (const name of ['Almeida, João Pedro', 'Pedro, João', 'Almeida Filho, José', 'Oliveira, Ana']) expect(text).toContain(name);
+    expect(text).not.toContain('João Pedro Almeida');
     await win.screenshot({ path: PATH.join(SHOTS, 'nomes-sobrenome-primeiro.png') });
 
     // Desligando a opção, volta ao nome como foi digitado.
-    await win.getByRole('tab', { name: 'Editar' }).click();
+    await win.getByRole('tab', { name: 'Configuração' }).click();
     await win.locator('#names_surname_first').uncheck();
     await saveEdit(win);
     await win.getByRole('tab', { name: 'Emparceiramentos' }).click();
-    await expect(pairings_table).toContainText('William Nascimento Oliveira');
+    await expect(pairings_table).toContainText('João Pedro Almeida');
 
     expect(errors).toEqual([]);
   } finally {

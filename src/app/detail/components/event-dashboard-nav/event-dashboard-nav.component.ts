@@ -1,5 +1,5 @@
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
-import { faFolderOpen, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRightFromBracket, faFolderOpen } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
     selector: 'app-event-dashboard-nav',
@@ -10,7 +10,8 @@ import { faFolderOpen, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
 })
 export class EventDashboardNavComponent implements OnInit {
 
-  faAdd = faPlusCircle;
+  // "Sair" volta para a lista de eventos (antes usava o ícone de "+").
+  faExit = faArrowRightFromBracket;
   faOpen = faFolderOpen;
   constructor() { }
 

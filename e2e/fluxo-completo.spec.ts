@@ -99,16 +99,27 @@ test.describe.serial('Fluxo completo de um torneio', () => {
       expect(await confirmSwal(win)).toContain('Torneio criado com sucesso');
       await win.getByText('Torneio Teste').first().click();
 
-      // Opção da exceção de cor da FIDE: desligada por padrão; ligar e salvar.
-      await win.getByRole('tab', { name: 'Editar' }).click();
+      // Torneio novo: exceção de cor da FIDE e "Sobrenome, Nome" já vêm ligados.
+      // Desligar a exceção e salvar.
+      await win.getByRole('tab', { name: 'Configuração' }).click();
       const fide_option = win.locator('#fide_color_exception');
-      await expect(fide_option).not.toBeChecked();
-      await fide_option.check();
+      await expect(fide_option).toBeChecked();
+      await expect(win.locator('#names_surname_first')).toBeChecked();
+      await fide_option.uncheck();
       await win.locator('button[type=submit]', { hasText: 'Salvar' }).filter({ visible: true }).click();
       expect(await confirmSwal(win)).toMatch(/sucesso/i);
       await win.getByRole('tab', { name: 'Jogadores' }).click();
-      await win.getByRole('tab', { name: 'Editar' }).click();
-      await expect(win.locator('#fide_color_exception')).toBeChecked();
+      await win.getByRole('tab', { name: 'Configuração' }).click();
+      await expect(win.locator('#fide_color_exception')).not.toBeChecked();
+
+      // Alteração não salva: ao sair da Configuração o programa pergunta.
+      await fide_option.check();
+      await win.getByRole('tab', { name: 'Jogadores' }).click();
+      await expect(win.locator('.swal2-title')).toHaveText('Salvar a configuração?');
+      await win.getByRole('button', { name: 'Descartar alterações' }).click();
+      await expect(win.getByRole('button', { name: 'Novo Jogador' })).toBeVisible();
+      await win.getByRole('tab', { name: 'Configuração' }).click();
+      await expect(win.locator('#fide_color_exception')).not.toBeChecked();
 
       // Jogadores
       await win.getByText('Jogadores', { exact: false }).first().click();

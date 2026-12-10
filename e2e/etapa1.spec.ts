@@ -61,7 +61,7 @@ test('etapa 1: cor sorteada, números pelo rating e confirmação em rodada ante
     await win.getByText('Torneio Etapa 1').first().click();
 
     // Cor inicial por sorteio (o suíço novo já ordena pelo rating FIDE).
-    await win.getByRole('tab', { name: 'Editar' }).click();
+    await win.getByRole('tab', { name: 'Configuração' }).click();
     await expect(win.locator('#initial_color')).toHaveValue('WHITE');
     await win.locator('#initial_color').selectOption('RANDOM');
     await win.locator('button[type=submit]', { hasText: 'Salvar' }).filter({ visible: true }).click();
@@ -91,7 +91,7 @@ test('etapa 1: cor sorteada, números pelo rating e confirmação em rodada ante
     }
 
     // Depois da 1ª rodada: cor sorteada travada e números pelo rating, sem reordenar.
-    await win.getByRole('tab', { name: 'Editar' }).click();
+    await win.getByRole('tab', { name: 'Configuração' }).click();
     await expect(win.locator('#initial_color')).toBeDisabled();
     expect(['WHITE', 'BLACK']).toContain(await win.locator('#initial_color').inputValue());
     await win.getByRole('tab', { name: 'Jogadores' }).click();

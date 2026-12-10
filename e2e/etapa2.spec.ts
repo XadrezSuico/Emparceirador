@@ -96,7 +96,9 @@ test('etapa 2: cadastro FIDE, lista de rating, premiação, tabela cruzada e TRF
     await win.getByText('Aberto').first().click();
 
     // Premiação: 1 prêmio na geral (um prêmio por jogador).
-    await win.getByRole('tab', { name: 'Editar' }).click();
+    await win.getByRole('tab', { name: 'Configuração' }).click();
+    // Este teste confere os nomes como foram digitados ("Bruno Lima").
+    await win.locator('#names_surname_first').uncheck();
     await win.fill('#general_prizes', '1');
     await expect(win.locator('#prize_policy')).toHaveValue('ONE_PRIZE');
     await win.locator('button[type=submit]', { hasText: 'Salvar' }).filter({ visible: true }).click();

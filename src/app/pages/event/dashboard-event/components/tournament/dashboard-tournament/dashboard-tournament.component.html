@@ -50,8 +50,8 @@
       </div>
     </div>
     <hr/>
-    <nav ngbNav #nav="ngbNav" class="nav-pills">
-      <ng-container ngbNavItem>
+    <nav ngbNav #nav="ngbNav" class="nav-pills" (navChange)="onNavChange($event)">
+      <ng-container [ngbNavItem]="'players'">
         <a ngbNavLink><fa-icon [icon]="players_icon"></fa-icon> Jogadores</a>
         <ng-template ngbNavContent>
           <app-players-tournament
@@ -63,7 +63,7 @@
           ></app-players-tournament>
         </ng-template>
       </ng-container>
-      <ng-container ngbNavItem>
+      <ng-container [ngbNavItem]="'pairings'">
         <a ngbNavLink><fa-icon [icon]="pairings_icon"></fa-icon> Emparceiramentos</a>
         <ng-template ngbNavContent>
           <app-pairings-tournament
@@ -77,7 +77,7 @@
           ></app-pairings-tournament>
         </ng-template>
       </ng-container>
-      <ng-container ngbNavItem>
+      <ng-container [ngbNavItem]="'results'">
         <a ngbNavLink><fa-icon [icon]="results_icon"></fa-icon> Resultados</a>
         <ng-template ngbNavContent>
           <app-results-tournament
@@ -87,14 +87,14 @@
           ></app-results-tournament>
         </ng-template>
       </ng-container>
-      <ng-container ngbNavItem>
+      <ng-container [ngbNavItem]="'categories'">
         <a ngbNavLink><fa-icon [icon]="categories_icon"></fa-icon> Categorias</a>
         <ng-template ngbNavContent>
           <app-categories-tournament [tournament_uuid]="tournament_uuid"></app-categories-tournament>
         </ng-template>
       </ng-container>
-      <ng-container ngbNavItem>
-        <a ngbNavLink><fa-icon [icon]="edit_icon"></fa-icon> Editar</a>
+      <ng-container [ngbNavItem]="'config'">
+        <a ngbNavLink><fa-icon [icon]="edit_icon"></fa-icon> Configuração</a>
         <ng-template ngbNavContent>
           <div class="row">
             <div class="col-md-12">
@@ -119,20 +119,16 @@
                     </div>
                   <div class="form-group">
                     <label for="acceleration">Aceleração:</label>
+                    <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                      ngbTooltip="Para muitos jogadores e poucas rodadas: na 1ª metade do torneio, a metade de cima da lista recebe pontos virtuais, que só contam para o emparceiramento. Definida na 1ª rodada (FIDE C.04.7)."></fa-icon>
                     <select name="acceleration" id="acceleration" class="form-select"
                       [(ngModel)]="tournament_edit.acceleration" [disabled]="last_round_number > 0">
                       <option value="NONE">Sem aceleração</option>
                       <option value="BAKU">Suíço acelerado (método Baku da FIDE)</option>
                     </select>
-                    <small class="form-text text-muted">
-                      @if (tournament_edit.acceleration === 'BAKU') {
-                        {{ bakuDescription() }}
-                      }
-                      Para torneios com muitos jogadores e poucas rodadas: na primeira metade do torneio, a metade de cima
-                      da lista recebe pontos virtuais, que só contam para o emparceiramento (não entram na classificação).
-                      Assim os mais fortes se enfrentam mais cedo. Definida na 1ª rodada (FIDE C.04.7); depois não muda mais,
-                      nem se o número de rodadas for alterado.
-                    </small>
+                    @if (tournament_edit.acceleration === 'BAKU') {
+                      <small class="form-text text-muted">{{ bakuDescription() }}</small>
+                    }
                   </div>
                   }
                 @if (tournament_edit.tournament_type === 'SCHURING') {
@@ -141,12 +137,9 @@
                       <input class="form-check-input" type="checkbox" name="double_round_robin" id="double_round_robin"
                         [(ngModel)]="tournament_edit.double_round_robin" [disabled]="last_round_number > 0" />
                       <label class="form-check-label" for="double_round_robin">Turno e returno (cada par joga duas vezes)</label>
+                      <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                        ngbTooltip="No returno as cores se invertem (FIDE C.05). Definido antes do emparceiramento."></fa-icon>
                     </div>
-                    <small class="form-text text-muted">
-                      No returno as cores se invertem. Como recomenda a FIDE (C.05, Anexo 1), as duas últimas rodadas do
-                      1º turno são trocadas de ordem para ninguém jogar três vezes seguidas com a mesma cor.
-                      Definido antes do emparceiramento.
-                    </small>
                   </div>
                 }
                   <div class="form-group">
@@ -160,43 +153,34 @@
                         [(ngModel)]="tournament_edit.names_surname_first" />
                       <label class="form-check-label" for="names_surname_first">Mostrar os nomes como "Sobrenome, Nome"</label>
                     </div>
-                    <small class="form-text text-muted">
-                      Ex.: "William Nascimento Oliveira" aparece como "Oliveira, William Nascimento" no emparceiramento,
-                      na classificação, nos relatórios e na exportação. O nome cadastrado não muda; nome digitado com vírgula
-                      fica como está. O arquivo TRF da FIDE sempre usa "Sobrenome, Nome".
-                    </small>
                   </div>
                     <div class="form-group">
                       <label for="forfeit_win_points">Pontos da vitória por W.O.:</label>
+                      <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                        ngbTooltip="Conforme o regulamento. Se mudar com o torneio em andamento, os W.O. já lançados passam a valer o novo valor."></fa-icon>
                       <select name="forfeit_win_points" id="forfeit_win_points" class="form-select"
                         [(ngModel)]="tournament_edit.forfeit_win_points">
                         <option [ngValue]="1">1 ponto (padrão)</option>
                         <option [ngValue]="0.5">1/2 ponto</option>
                         <option [ngValue]="0">0 ponto</option>
                       </select>
-                      <small class="form-text text-muted">
-                        Conforme o regulamento do torneio. Se mudar com o torneio em andamento, os W.O. já lançados
-                        passam a valer o novo valor e a classificação é recalculada.
-                      </small>
                     </div>
                     @if (tournament_edit.tournament_type === 'SWISS') {
                       <div class="form-group">
                         <label for="bye_points">Pontos do bye:</label>
+                        <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                          ngbTooltip="Com número ímpar de jogadores, um fica sem adversário na rodada e recebe estes pontos. Ninguém recebe o bye duas vezes."></fa-icon>
                         <select name="bye_points" id="bye_points" class="form-select"
                           [(ngModel)]="tournament_edit.bye_points">
                           <option [ngValue]="1">1 ponto (padrão FIDE)</option>
                           <option [ngValue]="0.5">1/2 ponto</option>
                           <option [ngValue]="0">0 ponto</option>
                         </select>
-                        <small class="form-text text-muted">
-                          Com número ímpar de jogadores, um deles fica sem adversário na rodada (bye) e recebe estes pontos.
-                          Ninguém recebe o bye duas vezes. Se mudar com o torneio em andamento, os byes já dados passam
-                          a valer o novo valor e a classificação é recalculada.
-                          Para um jogador que vai faltar, use “Rodadas Habilitadas” na edição do jogador.
-                        </small>
                       </div>
                       <div class="form-group">
-                        <label for="requested_bye_points">Bye pedido (jogador avisa que não joga a rodada):</label>
+                        <label for="requested_bye_points">Bye pedido:</label>
+                        <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                          ngbTooltip="O jogador avisa que não joga a rodada. Marcado em “Rodadas Habilitadas” na edição do jogador."></fa-icon>
                         <div class="row">
                           <div class="col-md-4">
                             <select name="requested_bye_points" id="requested_bye_points" class="form-select"
@@ -217,13 +201,11 @@
                             <small class="form-text text-muted">últimas rodadas em que vale 0</small>
                           </div>
                         </div>
-                        <small class="form-text text-muted">
-                          Marcado em “Rodadas Habilitadas” na edição do jogador. Os pontos podem ser mudados jogador a jogador,
-                          dentro dos limites acima (regulamento do torneio).
-                        </small>
                       </div>
                       <div class="form-group">
                         <label for="general_prizes">Premiação:</label>
+                        <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                          ngbTooltip="Os prêmios de cada categoria ficam na aba Categorias. Com “um prêmio só”, quem é premiado na geral sai da lista da sua categoria."></fa-icon>
                         <div class="row">
                           <div class="col-md-4">
                             <input type="number" min="0" step="1" name="general_prizes" id="general_prizes" class="form-control"
@@ -237,23 +219,17 @@
                             </select>
                           </div>
                         </div>
-                        <small class="form-text text-muted">
-                          Os prêmios de cada categoria ficam na aba Categorias. Com “um prêmio só”, quem é premiado na
-                          classificação geral sai da lista da sua categoria e o seguinte sobe.
-                        </small>
                       </div>
                       <div class="form-group">
                         <label for="initial_color">Cor do nº 1 na 1ª rodada:</label>
+                        <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                          ngbTooltip="Definida antes da 1ª rodada, normalmente por sorteio (FIDE C.04.3). Depois não muda."></fa-icon>
                         <select name="initial_color" id="initial_color" class="form-select"
                           [(ngModel)]="tournament_edit.initial_color" [disabled]="last_round_number > 0">
                           <option value="WHITE">Brancas</option>
                           <option value="BLACK">Negras</option>
                           <option value="RANDOM">Sorteio ao emparceirar a 1ª rodada</option>
                         </select>
-                        <small class="form-text text-muted">
-                          Pela FIDE (C.04.3), a cor inicial é definida antes da 1ª rodada, normalmente por sorteio.
-                          Nas mesas seguintes as cores se alternam. Depois da 1ª rodada não muda mais.
-                        </small>
                       </div>
                       <div class="form-group">
                         <div class="form-check">
@@ -262,13 +238,9 @@
                           <label class="form-check-label" for="fide_color_exception">
                             Última rodada: seguir a exceção de cor da FIDE para os líderes
                           </label>
+                          <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                            ngbTooltip="Ligado: só na última rodada, num jogo com um líder, um jogador pode repetir a cor para os líderes se enfrentarem (FIDE C.04.3). Desligado: ninguém joga 3 vezes seguidas com a mesma cor."></fa-icon>
                         </div>
-                        <small class="form-text text-muted">
-                          Desligado (padrão): ninguém joga 3 vezes seguidas com a mesma cor nem com 2 cores a mais que a outra.
-                          Ligado: só na última rodada, nas partidas com um líder (quem tem mais da metade dos pontos possíveis),
-                          um dos dois jogadores pode repetir a cor, como permite o Sistema Holandês da FIDE (C.04.3), para que
-                          os líderes joguem entre si. Entre dois jogadores que não são líderes a regra continua valendo.
-                        </small>
                       </div>
                     }
                     <div class="row">
@@ -390,8 +362,13 @@
                       </table>
                     </div>
                   </div>
-                  <hr />
-                  <button class="btn btn-primary" type="submit">Salvar</button>
+                  <!-- Fica sempre visível no rodapé da tela (antes ficava no fim da página). -->
+                  <div class="config-save-bar">
+                    <button class="btn btn-primary" type="submit">Salvar</button>
+                    @if (isConfigDirty()) {
+                      <span class="text-warning-emphasis ms-2">Há alterações não salvas.</span>
+                    }
+                  </div>
                 </form>
               </div>
             </div>

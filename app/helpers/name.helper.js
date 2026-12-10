@@ -2,12 +2,12 @@
 // (C.04 Anexo 2, colunas 15-47: "Lastname, Firstname") e como a norma
 // brasileira de referências (ABNT NBR 6023) ordena os nomes:
 //
-//   "William Nascimento Oliveira" -> "Oliveira, William Nascimento"
-//   "William Nascimento"          -> "Nascimento, William"
+//   "João Pedro Almeida"          -> "Almeida, João Pedro"
+//   "João Almeida"                -> "Almeida, João"
 //   "José Almeida Filho"          -> "Almeida Filho, José"  (Filho, Júnior, Neto,
 //                                    Sobrinho ficam com o sobrenome)
 //   "João da Silva"               -> "Silva, João da"       (partícula fica no fim)
-//   "Oliveira, William"           -> sem mudança (já tem vírgula)
+//   "Almeida, João"               -> sem mudança (já tem vírgula)
 //   "Pelé"                        -> sem mudança (uma palavra só)
 //
 // O nome cadastrado não muda: é só a forma de mostrar (ou exportar).

@@ -19,12 +19,17 @@ const PLATFORM_DIRS = {
 // Caminho do executável, ou null se não houver para este sistema. No programa
 // empacotado ele fica em resources/bbpPairings, fora do app.asar (extraResources
 // no electron-builder.json); no código-fonte, em app/vendor/bbpPairings.
+// Depois de encontrado, o caminho fica guardado: uma falha momentânea do disco
+// (antivírus, disco ocupado) não pode fazer o motor parecer "ausente neste sistema".
+let found_path = null;
 function executablePath() {
+  if (found_path) return found_path;
   const dir = PLATFORM_DIRS[process.platform + '-' + process.arch];
   if (!dir) return null;
   const candidates = [path.join(__dirname, '..', 'vendor', 'bbpPairings', dir, 'bbpPairings.exe')];
   if (process.resourcesPath) candidates.push(path.join(process.resourcesPath, 'bbpPairings', dir, 'bbpPairings.exe'));
-  return candidates.find(file => !file.includes('app.asar' + path.sep) && fs.existsSync(file)) || null;
+  found_path = candidates.find(file => !file.includes('app.asar' + path.sep) && fs.existsSync(file)) || null;
+  return found_path;
 }
 
 // Permite desligar o motor (testes do emparceiramento próprio).

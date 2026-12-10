@@ -21,8 +21,10 @@ const Pairings = database.define('pairings', {
     type: Sequelize.UUID,
     allowNull: false
   },
+  // Decimal: empate vale 0,5. Antes era INTEGER e só funcionava porque o
+  // SQLite aceita 0,5 numa coluna INTEGER; bancos antigos continuam válidos.
   player_a_result: {
-    type: Sequelize.INTEGER,
+    type: Sequelize.FLOAT,
     allowNull: true
   },
   player_a_wo: {
@@ -35,8 +37,10 @@ const Pairings = database.define('pairings', {
     type: Sequelize.UUID,
     allowNull: true
   },
+  // Decimal: empate vale 0,5. Antes era INTEGER e só funcionava porque o
+  // SQLite aceita 0,5 numa coluna INTEGER; bancos antigos continuam válidos.
   player_b_result: {
-    type: Sequelize.INTEGER,
+    type: Sequelize.FLOAT,
     allowNull: true
   },
   player_b_wo: {
@@ -54,6 +58,13 @@ const Pairings = database.define('pairings', {
   is_bye: {
     type: Sequelize.BOOLEAN,
     defaultValue: false,
+    allowNull: true
+  },
+  // Tipo da rodada sem adversário: "PAB" (bye do emparceiramento) ou "ABSENT"
+  // (jogador ausente, configurado em rounds_out). Nulo em dados antigos.
+  // Usado nos desempates (FIDE C.07 art. 16). Adicionada por app/db/migrations.js.
+  bye_type: {
+    type: Sequelize.STRING,
     allowNull: true
   },
 })

@@ -1,56 +1,41 @@
-import { Injectable } from '@angular/core';
+import { Injectable, NgZone } from '@angular/core';
 
-// If you import a module but never use any of the imported values other than as TypeScript types,
-// the resulting javascript file will look as if you never imported the module at all.
-import { ipcRenderer, webFrame } from 'electron';
-import * as childProcess from 'child_process';
-import * as fs from 'fs';
+// O que o preload (app/preload.ts) expõe à interface. A interface roda isolada:
+// sem Node e sem acesso direto ao Electron.
+export interface ElectronBridge {
+  invoke(channel: string, ...args: any[]): Promise<any>;
+  send(channel: string, ...args: any[]): void;
+  // O primeiro argumento recebido pela função é sempre null (no lugar do evento).
+  on(channel: string, listener: (event: null, ...args: any[]) => void): () => void;
+}
+
+declare global {
+  interface Window {
+    xzElectron?: ElectronBridge;
+  }
+}
 
 @Injectable({
   providedIn: 'root'
 })
 export class ElectronService {
-  ipcRenderer: typeof ipcRenderer;
-  webFrame: typeof webFrame;
-  childProcess: typeof childProcess;
-  fs: typeof fs;
+  // Mantém o nome "ipcRenderer" usado nos componentes: invoke, send e on.
+  ipcRenderer: ElectronBridge;
 
-  constructor() {
-    // Conditional imports
-    if (this.isElectron) {
-      this.ipcRenderer = window.require('electron').ipcRenderer;
-      this.webFrame = window.require('electron').webFrame;
-
-      this.fs = window.require('fs');
-
-      this.childProcess = window.require('child_process');
-      this.childProcess.exec('node -v', (error, stdout, stderr) => {
-        if (error) {
-          console.error(`error: ${error.message}`);
-          return;
-        }
-        if (stderr) {
-          console.error(`stderr: ${stderr}`);
-          return;
-        }
-        console.log(`stdout:\n${stdout}`);
-      });
-
-      // Notes :
-      // * A NodeJS's dependency imported with 'window.require' MUST BE present in `dependencies` of both `app/package.json`
-      // and `package.json (root folder)` in order to make it work here in Electron's Renderer process (src folder)
-      // because it will loaded at runtime by Electron.
-      // * A NodeJS's dependency imported with TS module import (ex: import { Dropbox } from 'dropbox') CAN only be present
-      // in `dependencies` of `package.json (root folder)` because it is loaded during build phase and does not need to be
-      // in the final bundle. Reminder : only if not used in Electron's Main process (app folder)
-
-      // If you want to use a NodeJS 3rd party deps in Renderer process,
-      // ipcRenderer.invoke can serve many common use cases.
-      // https://www.electronjs.org/docs/latest/api/ipc-renderer#ipcrendererinvokechannel-args
+  constructor(private zone: NgZone) {
+    const bridge = window.xzElectron;
+    if (bridge) {
+      this.ipcRenderer = {
+        invoke: (channel, ...args) => bridge.invoke(channel, ...args),
+        send: (channel, ...args) => bridge.send(channel, ...args),
+        // Os avisos do processo principal chegam pelo preload, fora da zona do
+        // Angular: sem o zone.run a tela só se atualizaria na próxima interação.
+        on: (channel, listener) => bridge.on(channel, (...args) => this.zone.run(() => listener(null, ...args.slice(1)))),
+      };
     }
   }
 
   get isElectron(): boolean {
-    return !!(window && window.process && window.process.type);
+    return !!(window && window.xzElectron);
   }
 }

@@ -1,11 +1,13 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ElectronService } from '../../../core/services';
 
 @Component({
-  selector: 'app-list-pairings',
-  templateUrl: './list-pairings.component.html',
-  styleUrls: ['./list-pairings.component.scss']
+    selector: 'app-list-pairings',
+    templateUrl: './list-pairings.component.html',
+    styleUrls: ['./list-pairings.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class ListPairingsComponent implements OnInit {
 
@@ -37,7 +39,6 @@ export class ListPairingsComponent implements OnInit {
         this.round = round_request.round;
 
         let result_pairings = await this.electronService.ipcRenderer.invoke("controller.pairings.listByRound", this.round.uuid);
-        console.log(result_pairings)
         if(result_pairings.ok === 1){
           this.pairings = result_pairings.pairings;
         }
@@ -66,19 +67,18 @@ export class ListPairingsComponent implements OnInit {
       if(pairing.is_bye){
         return "".concat(String(pairing.player_a_result)).concat("");
       }
-      if(pairing.player_a_result || pairing.player_b_result){
-        if(pairing.player_a_result && pairing.player_b_wo){
-          return "+ | -";
-        }
-        if(pairing.player_b_result && pairing.player_a_wo){
-          return "- | +";
-        }
-        return "".concat(String(pairing.player_a_result)).concat(" | ").concat(String(pairing.player_b_result));
-      }else if(pairing.player_a_wo && pairing.player_b_wo){
-        return "- | -"
-      }else{
-        return "".concat(String(pairing.player_a_result)).concat(" | ").concat(String(pairing.player_b_result));
+      // W.O. pela marcação, não pelos pontos: a vitória por W.O. pode valer 0
+      // (forfeit_win_points) e mesmo assim é "+ | -".
+      if(pairing.player_a_wo && pairing.player_b_wo){
+        return "- | -";
       }
+      if(pairing.player_b_wo){
+        return "+ | -";
+      }
+      if(pairing.player_a_wo){
+        return "- | +";
+      }
+      return "".concat(String(pairing.player_a_result)).concat(" | ").concat(String(pairing.player_b_result));
     }
     return "|";
   }

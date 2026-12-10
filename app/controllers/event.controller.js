@@ -11,6 +11,7 @@ const EventDeleteController = require("./event-delete.controller");
 
 const dateHelper = require("../helpers/date.helper");
 const { ipcMain } = require('electron');
+const { afterCommit } = require('../db/transaction');
 
 module.exports.setEvents = (ipcMain) => {
   ipcMain.handle('controller.events.listAll', listAll)
@@ -32,6 +33,8 @@ module.exports.remove = remove
 module.exports.listAll = listAll
 
 async function need_export(event_uuid) {
+  // Dentro de uma transação, exporta só depois do commit (ver db/transaction.js).
+  if (afterCommit("event:".concat(event_uuid), () => need_export(event_uuid))) return;
   let event_request = await get(null, event_uuid);
   if (event_request.ok === 1) {
     ipcMain.emit("controller.import-export.export_event", event_uuid);
@@ -39,16 +42,18 @@ async function need_export(event_uuid) {
 }
 
 async function create(e, event, is_import = false){
+  // Datas digitadas na tela: formato DD/MM/AAAA, data existente e final não
+  // antes da inicial (antes, data incompleta fazia a criação falhar sem aviso).
+  let dates = dateHelper.validateEventDates(event && event.date_start, event && event.date_finish);
+  if (dates.ok !== 1) return { ok: 0, error: 1, message: dates.message };
   try {
     await database.sync();
 
-    console.log("create event");
-    console.log(event);
 
     const resultadoCreate = await Events.create({
         name: event.name,
-        date_start: dateHelper.convertToSql(event.date_start),
-        date_finish: dateHelper.convertToSql(event.date_finish),
+        date_start: dates.date_start,
+        date_finish: dates.date_finish,
         time_control: event.time_control,
         place: event.place,
         file_path: event.file_path,
@@ -58,7 +63,7 @@ async function create(e, event, is_import = false){
 
     return {ok:1,error:0,data:{uuid:resultadoCreate.uuid}};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -66,7 +71,6 @@ async function Import(e, event) {
   try {
     await database.sync();
 
-    console.log(event);
 
     const resultadoCreate = await Events.create({
       uuid: (event.uuid) ? event.uuid : uuid(),
@@ -80,14 +84,13 @@ async function Import(e, event) {
 
     return { ok: 1, error: 0, data: { uuid: resultadoCreate.uuid } };
   } catch (error) {
-    console.log(error);
+    console.error(error);
   }
 }
 
 async function createExample(){
   try {
         const resultado = await database.sync();
-        // console.log(resultado);
 
         const resultadoCreate = await Events.create({
             uuid: '6bcf27ea-7cf9-493b-b71a-f544d98607d0',
@@ -97,9 +100,8 @@ async function createExample(){
             time_control: 'RPD',
             place: 'Local',
         })
-        // console.log(resultadoCreate);
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 }
 
@@ -123,7 +125,7 @@ async function listAll() {
     }
     return {ok:1,error:0,events:events_return};
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }
 
@@ -149,18 +151,20 @@ async function get(e,uuid) {
       return { ok: 0, error: 1, message: "Evento não encontrado", not_found: true };
     }
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
   return { ok: 0, error: 1, message: "Erro ainda desconhecido", not_found: false };
 }
 
 
 async function update(e,event){
+  let dates = dateHelper.validateEventDates(event && event.date_start, event && event.date_finish);
+  if (dates.ok !== 1) return { ok: 0, error: 1, message: dates.message };
   try {
       let resultado = await Events.update({
       name: event.name,
-      date_start: dateHelper.convertToSql(event.date_start),
-      date_finish: dateHelper.convertToSql(event.date_finish),
+      date_start: dates.date_start,
+      date_finish: dates.date_finish,
       place: event.place,
       time_control: event.time_control,
       file_path: event.file_path,
@@ -169,12 +173,11 @@ async function update(e,event){
           uuid:event.uuid
         }
       })
-    // console.log(resultado);
 
       ipcMain.emit("controller.import-export.export_event", event.uuid);
       return {ok:1,error:0};
     } catch (error) {
-        console.log(error);
+        console.error(error);
     }
 
 }
@@ -190,6 +193,6 @@ async function remove(e,uuid) {
     }
 
   } catch (error) {
-      console.log(error);
+      console.error(error);
   }
 }

@@ -1,242 +1,380 @@
-<div #editTournament *ngIf="!(tournament && tournament_uuid)">
-  <div class="row">
-    <div class="col-md-12">
-      <form #form="ngForm">
-        <div class="form-group">
-          <label for="name">Nome:</label>
-          <input type="text" name="name" id="name" class="form-control" [(ngModel)]="tournament_edit.name" />
-        </div>
-        <div class="form-group">
-          <label for="tournament_type">Tipo de Torneio:</label>
-          <select name="tournament_type" id="tournament_type" class="form-select" [(ngModel)]="tournament_edit.tournament_type">
-            <option value="SWISS">Sistema Suíço</option>
-            <option value="SCHURING">Sistema Round-Robin/Schüring/Todos-contra-todos</option>
-          </select>
-        </div>
-        <div class="form-group" *ngIf="tournament.tournament_type === 'SWISS'">
-          <label for="rounds_number">Número de Rodadas:</label>
-          <input type="text" name="rounds_number" id="rounds_number" class="form-control" [(ngModel)]="tournament_edit.rounds_number" />
-        </div>
-        <hr/>
-        <button class="btn btn-primary" type="button" (click)="save()">Salvar</button>
-      </form>
-    </div>
-  </div>
-</div>
-
-<div *ngIf="tournament && tournament_uuid">
-  <h4>Torneio: {{tournament.name}}</h4>
-  <div class="row">
-    <div class="col-md-4">
-      <h6>Sistema: {{getSystemType()}}</h6>
-    </div>
-    <div class="col-md-4">
-      <h6>Status do Torneio: {{this.tournament_status.message}}</h6>
-    </div>
-    <div class="col-md-4">
-      Rodada:
-      <form #form="ngForm">
-        <select name="round_number" id="round_number" [(ngModel)]="selected_round_number" (change)="onRoundChange()">
-          <option *ngFor="let in of counter(last_round_number); let i = index" value="{{i}}">{{i}}</option>
-        </select>
-      </form>
-    </div>
-  </div>
-  <hr/>
-  <nav ngbNav #nav="ngbNav" class="nav-pills">
-
-    <ng-container ngbNavItem>
-      <a ngbNavLink><fa-icon [icon]="players_icon"></fa-icon> Jogadores</a>
-      <ng-template ngbNavContent>
-        <app-players-tournament
-        [tournament_uuid]="tournament_uuid"
-
-        [last_round_number]="last_round_number"
-        [selected_round_number]="selected_round_number"
-        [tournament]="tournament"
-
-        (is_requesting_emmiter)="requestingChange($event)"
-      ></app-players-tournament>
-      </ng-template>
-    </ng-container>
-
-    <ng-container ngbNavItem>
-      <a ngbNavLink><fa-icon [icon]="pairings_icon"></fa-icon> Emparceiramentos</a>
-      <ng-template ngbNavContent>
-        <app-pairings-tournament
-          [tournament_uuid]="tournament_uuid"
-
-          [last_round_number]="last_round_number"
-          [selected_round_number]="selected_round_number"
-          [tournament]="tournament"
-
-          (new_round_emitter)="onNewRound($event)"
-          (is_requesting_emmiter)="requestingChange($event)"
-          (result_change_emitter)="onResultChange()"
-        ></app-pairings-tournament>
-      </ng-template>
-    </ng-container>
-
-    <ng-container ngbNavItem>
-      <a ngbNavLink><fa-icon [icon]="results_icon"></fa-icon> Resultados</a>
-      <ng-template ngbNavContent>
-        <app-results-tournament
-        [tournament]="tournament"
-        [selected_round_number]="selected_round_number"
-
-        (is_requesting_emmiter)="requestingChange($event)"
-        ></app-results-tournament>
-      </ng-template>
-    </ng-container>
-
-    <ng-container ngbNavItem>
-      <a ngbNavLink><fa-icon [icon]="categories_icon"></fa-icon> Categorias</a>
-      <ng-template ngbNavContent>
-        <app-categories-tournament [tournament_uuid]="tournament_uuid"></app-categories-tournament>
-      </ng-template>
-    </ng-container>
-
-    <ng-container ngbNavItem>
-      <a ngbNavLink><fa-icon [icon]="edit_icon"></fa-icon> Editar</a>
-      <ng-template ngbNavContent>
-        <div class="row">
-          <div class="col-md-12">
-            <form #form="ngForm" (submit)="save()">
-              <div class="form-group">
-                <label for="name">Nome:</label>
-                <input type="text" name="name" id="name" class="form-control" [(ngModel)]="tournament_edit.name" />
-              </div>
-              <div class="form-group">
-                <label for="tournament_type">Tipo de Torneio:</label>
-                <select name="tournament_type" id="tournament_type" class="form-select"
-                  [(ngModel)]="tournament_edit.tournament_type" [disabled]="last_round_number > 0">
-                  <option value="SWISS">Sistema Suíço</option>
-                  <option value="SCHURING">Sistema Round-Robin/Schüring/Todos-contra-todos</option>
-                </select>
-              </div>
-              <div class="form-group" *ngIf="tournament_edit.tournament_type === 'SWISS'">
-                <label for="rounds_number">Número de Rodadas:</label>
-                <input type="text" name="rounds_number" id="rounds_number" class="form-control"
-                  [(ngModel)]="tournament_edit.rounds_number" />
-              </div>
-              <div class="form-group">
-                <label for="table_start_number">Número Inicial das Mesas:</label>
-                <input type="text" name="table_start_number" id="table_start_number" class="form-control"
-                  [(ngModel)]="tournament_edit.table_start_number" />
-              </div>
-              <div class="row">
-                <div class="col-md-6">
-                  <table class="table table-striped">
-                    <thead>
-                      <tr>
-                        <th>Critérios de Ordenação Inicial</th>
-                        <th>Opções</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr *ngFor="let ordering of list_orderings_not_selected; let i = index">
-                        <td>
-                          {{getOrderingName(ordering.value)}}
-                        </td>
-                        <td>
-                          <button type="button" class="btn btn-secondary btn-sm" (click)="addOrdering(ordering.value)">
-                            <fa-icon [icon]="add_icon"></fa-icon>
-                          </button>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <div class="col-md-6">
-                  <table class="table table-striped">
-                    <thead>
-                      <tr>
-                        <th>Critérios de Ordenação Inicial Selecionados</th>
-                        <th>Opções</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr *ngFor="let ordering of tournament_edit.ordering_sequence; let i = index">
-                        <td>
-                          {{i+1}} - {{getOrderingName(ordering)}}
-                        </td>
-                        <td>
-                          <button type="button" class="btn btn-secondary btn-ordering btn-sm" (click)="putToUpOrdering(i)" [disabled]="!(i != 0)">
-                            <fa-icon [icon]="up_icon"></fa-icon>
-                          </button>
-                          <button type="button" class="btn btn-secondary btn-ordering btn-sm"
-                            (click)="putToDownOrdering(i)" [disabled]="!((i + 1) < tournament_edit.ordering_sequence.length)">
-                            <fa-icon [icon]="down_icon"></fa-icon>
-                          </button>
-                          <button type="button" class="btn btn-danger btn-ordering btn-sm" (click)="removeOrdering(i)">
-                            <fa-icon [icon]="x_icon"></fa-icon>
-                          </button>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div><div class="row">
-                <div class="col-md-6">
-                  <table class="table table-striped">
-                    <thead>
-                      <tr>
-                        <th>Critérios de Desempate</th>
-                        <th>Opções</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr *ngFor="let tiebreak of tiebreaks_not_selected; let i = index">
-                        <td>
-                          {{tiebreak.name}}
-                        </td>
-                        <td>
-                          <button type="button" class="btn btn-secondary btn-sm" (click)="addTiebreak(tiebreak.id)">
-                            <fa-icon [icon]="add_icon"></fa-icon>
-                          </button>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <div class="col-md-6">
-                  <table class="table table-striped">
-                    <thead>
-                      <tr>
-                        <th>Critérios de Desempate</th>
-                        <th>Opções</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr *ngFor="let tiebreak_id of tournament_edit.tiebreaks; let i = index">
-                        <td>
-                          {{i+1}} - {{getTiebreak(tiebreak_id)}}
-                        </td>
-                        <td>
-                          <button type="button" class="btn btn-secondary btn-sm btn-tiebreaks" (click)="putToUpTiebreak(i)" [disabled]="!(i != 0)">
-                            <fa-icon [icon]="up_icon"></fa-icon>
-                          </button>
-                          <button type="button" class="btn btn-secondary btn-sm btn-tiebreaks" (click)="putToDownTiebreak(i)"
-                            [disabled]="!((i + 1) < tournament_edit.tiebreaks.length)">
-                            <fa-icon [icon]="down_icon"></fa-icon>
-                          </button>
-                          <button type="button" class="btn btn-danger btn-sm btn-tiebreaks" (click)="removeTiebreak(i)">
-                            <fa-icon [icon]="x_icon"></fa-icon>
-                          </button>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-              <hr />
-              <button class="btn btn-primary" type="submit">Salvar</button>
-            </form>
+@if (!(tournament && tournament_uuid)) {
+  <div #editTournament>
+    <div class="row">
+      <div class="col-md-12">
+        <form #form="ngForm">
+          <div class="form-group">
+            <label for="name">Nome:</label>
+            <input type="text" name="name" id="name" class="form-control" [(ngModel)]="tournament_edit.name" />
           </div>
-        </div>
-      </ng-template>
-    </ng-container>
-  </nav>
+          <div class="form-group">
+            <label for="tournament_type">Tipo de Torneio:</label>
+            <select name="tournament_type" id="tournament_type" class="form-select" [(ngModel)]="tournament_edit.tournament_type">
+              <option value="SWISS">Sistema Suíço</option>
+              <option value="SCHURING">Sistema Round-Robin/Schüring/Todos-contra-todos</option>
+            </select>
+          </div>
+          @if (tournament.tournament_type === 'SWISS') {
+            <div class="form-group">
+              <label for="rounds_number">Número de Rodadas:</label>
+              <input type="text" name="rounds_number" id="rounds_number" class="form-control" [(ngModel)]="tournament_edit.rounds_number" />
+            </div>
+          }
+          <hr/>
+          <button class="btn btn-primary" type="button" (click)="save()">Salvar</button>
+        </form>
+      </div>
+    </div>
+  </div>
+}
 
-  <div [ngbNavOutlet]="nav" class="mt-2"></div>
-</div>
+@if (tournament && tournament_uuid) {
+  <div>
+    <h4>Torneio: {{tournament.name}}</h4>
+    <div class="row">
+      <div class="col-md-4">
+        <h6>Sistema: {{getSystemType()}}</h6>
+      </div>
+      <div class="col-md-4">
+        <h6>Status do Torneio: {{this.tournament_status.message}}</h6>
+      </div>
+      <div class="col-md-4">
+        Rodada:
+        <form #form="ngForm">
+          <select name="round_number" id="round_number" [(ngModel)]="selected_round_number" (change)="onRoundChange()">
+            @for (n of counter(last_round_number); track $index; let i = $index) {
+              <option value="{{i}}">{{i}}</option>
+            }
+          </select>
+        </form>
+      </div>
+    </div>
+    <hr/>
+    <nav ngbNav #nav="ngbNav" class="nav-pills" (navChange)="onNavChange($event)">
+      <ng-container [ngbNavItem]="'players'">
+        <a ngbNavLink><fa-icon [icon]="players_icon"></fa-icon> Jogadores</a>
+        <ng-template ngbNavContent>
+          <app-players-tournament
+            [tournament_uuid]="tournament_uuid"
+            [last_round_number]="last_round_number"
+            [selected_round_number]="selected_round_number"
+            [tournament]="tournament"
+            (is_requesting_emmiter)="requestingChange($event)"
+          ></app-players-tournament>
+        </ng-template>
+      </ng-container>
+      <ng-container [ngbNavItem]="'pairings'">
+        <a ngbNavLink><fa-icon [icon]="pairings_icon"></fa-icon> Emparceiramentos</a>
+        <ng-template ngbNavContent>
+          <app-pairings-tournament
+            [tournament_uuid]="tournament_uuid"
+            [last_round_number]="last_round_number"
+            [selected_round_number]="selected_round_number"
+            [tournament]="tournament"
+            (new_round_emitter)="onNewRound($event)"
+            (is_requesting_emmiter)="requestingChange($event)"
+            (result_change_emitter)="onResultChange()"
+          ></app-pairings-tournament>
+        </ng-template>
+      </ng-container>
+      <ng-container [ngbNavItem]="'results'">
+        <a ngbNavLink><fa-icon [icon]="results_icon"></fa-icon> Resultados</a>
+        <ng-template ngbNavContent>
+          <app-results-tournament
+            [tournament]="tournament"
+            [selected_round_number]="selected_round_number"
+            (is_requesting_emmiter)="requestingChange($event)"
+          ></app-results-tournament>
+        </ng-template>
+      </ng-container>
+      <ng-container [ngbNavItem]="'categories'">
+        <a ngbNavLink><fa-icon [icon]="categories_icon"></fa-icon> Categorias</a>
+        <ng-template ngbNavContent>
+          <app-categories-tournament [tournament_uuid]="tournament_uuid"></app-categories-tournament>
+        </ng-template>
+      </ng-container>
+      <ng-container [ngbNavItem]="'config'">
+        <a ngbNavLink><fa-icon [icon]="edit_icon"></fa-icon> Configuração</a>
+        <ng-template ngbNavContent>
+          <div class="row">
+            <div class="col-md-12">
+              <form #form="ngForm" (submit)="save()">
+                <div class="form-group">
+                  <label for="name">Nome:</label>
+                  <input type="text" name="name" id="name" class="form-control" [(ngModel)]="tournament_edit.name" />
+                </div>
+                <div class="form-group">
+                  <label for="tournament_type">Tipo de Torneio:</label>
+                  <select name="tournament_type" id="tournament_type" class="form-select"
+                    [(ngModel)]="tournament_edit.tournament_type" [disabled]="last_round_number > 0">
+                    <option value="SWISS">Sistema Suíço</option>
+                    <option value="SCHURING">Sistema Round-Robin/Schüring/Todos-contra-todos</option>
+                  </select>
+                </div>
+                @if (tournament_edit.tournament_type === 'SWISS') {
+                  <div class="form-group">
+                    <label for="rounds_number">Número de Rodadas:</label>
+                    <input type="text" name="rounds_number" id="rounds_number" class="form-control"
+                      [(ngModel)]="tournament_edit.rounds_number" />
+                    </div>
+                  <div class="form-group">
+                    <label for="acceleration">Aceleração:</label>
+                    <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                      ngbTooltip="Para muitos jogadores e poucas rodadas: na 1ª metade do torneio, a metade de cima da lista recebe pontos virtuais, que só contam para o emparceiramento. Definida na 1ª rodada (FIDE C.04.7)."></fa-icon>
+                    <select name="acceleration" id="acceleration" class="form-select"
+                      [(ngModel)]="tournament_edit.acceleration" [disabled]="last_round_number > 0">
+                      <option value="NONE">Sem aceleração</option>
+                      <option value="BAKU">Suíço acelerado (método Baku da FIDE)</option>
+                    </select>
+                    @if (tournament_edit.acceleration === 'BAKU') {
+                      <small class="form-text text-muted">{{ bakuDescription() }}</small>
+                    }
+                  </div>
+                  }
+                @if (tournament_edit.tournament_type === 'SCHURING') {
+                  <div class="form-group">
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" name="double_round_robin" id="double_round_robin"
+                        [(ngModel)]="tournament_edit.double_round_robin" [disabled]="last_round_number > 0" />
+                      <label class="form-check-label" for="double_round_robin">Turno e returno (cada par joga duas vezes)</label>
+                      <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                        ngbTooltip="No returno as cores se invertem (FIDE C.05). Definido antes do emparceiramento."></fa-icon>
+                    </div>
+                  </div>
+                }
+                  <div class="form-group">
+                    <label for="table_start_number">Número Inicial das Mesas:</label>
+                    <input type="text" name="table_start_number" id="table_start_number" class="form-control"
+                      [(ngModel)]="tournament_edit.table_start_number" />
+                    </div>
+                  <div class="form-group">
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" name="names_surname_first" id="names_surname_first"
+                        [(ngModel)]="tournament_edit.names_surname_first" />
+                      <label class="form-check-label" for="names_surname_first">Mostrar os nomes como "Sobrenome, Nome"</label>
+                    </div>
+                  </div>
+                    <div class="form-group">
+                      <label for="forfeit_win_points">Pontos da vitória por W.O.:</label>
+                      <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                        ngbTooltip="Conforme o regulamento. Se mudar com o torneio em andamento, os W.O. já lançados passam a valer o novo valor."></fa-icon>
+                      <select name="forfeit_win_points" id="forfeit_win_points" class="form-select"
+                        [(ngModel)]="tournament_edit.forfeit_win_points">
+                        <option [ngValue]="1">1 ponto (padrão)</option>
+                        <option [ngValue]="0.5">1/2 ponto</option>
+                        <option [ngValue]="0">0 ponto</option>
+                      </select>
+                    </div>
+                    @if (tournament_edit.tournament_type === 'SWISS') {
+                      <div class="form-group">
+                        <label for="bye_points">Pontos do bye:</label>
+                        <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                          ngbTooltip="Com número ímpar de jogadores, um fica sem adversário na rodada e recebe estes pontos. Ninguém recebe o bye duas vezes."></fa-icon>
+                        <select name="bye_points" id="bye_points" class="form-select"
+                          [(ngModel)]="tournament_edit.bye_points">
+                          <option [ngValue]="1">1 ponto (padrão FIDE)</option>
+                          <option [ngValue]="0.5">1/2 ponto</option>
+                          <option [ngValue]="0">0 ponto</option>
+                        </select>
+                      </div>
+                      <div class="form-group">
+                        <label for="requested_bye_points">Bye pedido:</label>
+                        <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                          ngbTooltip="O jogador avisa que não joga a rodada. Marcado em “Rodadas Habilitadas” na edição do jogador."></fa-icon>
+                        <div class="row">
+                          <div class="col-md-4">
+                            <select name="requested_bye_points" id="requested_bye_points" class="form-select"
+                              [(ngModel)]="tournament_edit.requested_bye_points" title="Pontos sugeridos">
+                              <option [ngValue]="0.5">vale 1/2 ponto</option>
+                              <option [ngValue]="0">vale 0 ponto</option>
+                              <option [ngValue]="1">vale 1 ponto</option>
+                            </select>
+                          </div>
+                          <div class="col-md-4">
+                            <input type="number" min="0" name="requested_bye_max" id="requested_bye_max" class="form-control"
+                              [(ngModel)]="tournament_edit.requested_bye_max" title="Máximo de byes com pontos por jogador (0 = sem limite)" />
+                            <small class="form-text text-muted">máx. por jogador (0 = sem limite)</small>
+                          </div>
+                          <div class="col-md-4">
+                            <input type="number" min="0" name="requested_bye_last_rounds" id="requested_bye_last_rounds" class="form-control"
+                              [(ngModel)]="tournament_edit.requested_bye_last_rounds" title="Nas N últimas rodadas o bye pedido vale 0 ponto" />
+                            <small class="form-text text-muted">últimas rodadas em que vale 0</small>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="form-group">
+                        <label for="general_prizes">Premiação:</label>
+                        <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                          ngbTooltip="Os prêmios de cada categoria ficam na aba Categorias. Com “um prêmio só”, quem é premiado na geral sai da lista da sua categoria."></fa-icon>
+                        <div class="row">
+                          <div class="col-md-4">
+                            <input type="number" min="0" step="1" name="general_prizes" id="general_prizes" class="form-control"
+                              [(ngModel)]="tournament_edit.general_prizes" title="Prêmios da classificação geral" />
+                            <small class="form-text text-muted">prêmios na classificação geral</small>
+                          </div>
+                          <div class="col-md-8">
+                            <select name="prize_policy" id="prize_policy" class="form-select" [(ngModel)]="tournament_edit.prize_policy">
+                              <option value="ONE_PRIZE">cada jogador recebe um prêmio só</option>
+                              <option value="ACCUMULATE">prêmios acumulam (geral e categoria)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="form-group">
+                        <label for="initial_color">Cor do nº 1 na 1ª rodada:</label>
+                        <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                          ngbTooltip="Definida antes da 1ª rodada, normalmente por sorteio (FIDE C.04.3). Depois não muda."></fa-icon>
+                        <select name="initial_color" id="initial_color" class="form-select"
+                          [(ngModel)]="tournament_edit.initial_color" [disabled]="last_round_number > 0">
+                          <option value="WHITE">Brancas</option>
+                          <option value="BLACK">Negras</option>
+                          <option value="RANDOM">Sorteio ao emparceirar a 1ª rodada</option>
+                        </select>
+                      </div>
+                      <div class="form-group">
+                        <div class="form-check">
+                          <input class="form-check-input" type="checkbox" name="fide_color_exception" id="fide_color_exception"
+                            [(ngModel)]="tournament_edit.fide_color_exception" />
+                          <label class="form-check-label" for="fide_color_exception">
+                            Última rodada: seguir a exceção de cor da FIDE para os líderes
+                          </label>
+                          <fa-icon [icon]="help_icon" class="help-icon" tabindex="0" placement="end" container="body"
+                            ngbTooltip="Ligado: só na última rodada, num jogo com um líder, um jogador pode repetir a cor para os líderes se enfrentarem (FIDE C.04.3). Desligado: ninguém joga 3 vezes seguidas com a mesma cor."></fa-icon>
+                        </div>
+                      </div>
+                    }
+                    <div class="row">
+                      <div class="col-md-6">
+                        <table class="table table-striped">
+                          <thead>
+                            <tr>
+                              <th>Critérios de Ordenação Inicial</th>
+                              <th>Opções</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (ordering of list_orderings_not_selected; track ordering; let i = $index) {
+                              <tr>
+                                <td>
+                                  {{getOrderingName(ordering.value)}}
+                                </td>
+                                <td>
+                                  <button type="button" class="btn btn-secondary btn-sm" (click)="addOrdering(ordering.value)">
+                                    <fa-icon [icon]="add_icon"></fa-icon>
+                                  </button>
+                                </td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                      <div class="col-md-6">
+                        <table class="table table-striped">
+                          <thead>
+                            <tr>
+                              <th>Critérios de Ordenação Inicial Selecionados</th>
+                              <th>Opções</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (ordering of tournament_edit.ordering_sequence; track ordering; let i = $index) {
+                              <tr>
+                                <td>
+                                  {{i+1}} - {{getOrderingName(ordering)}}
+                                </td>
+                                <td>
+                                  <button type="button" class="btn btn-secondary btn-ordering btn-sm" (click)="putToUpOrdering(i)" [disabled]="i === 0">
+                                    <fa-icon [icon]="up_icon"></fa-icon>
+                                  </button>
+                                  <button type="button" class="btn btn-secondary btn-ordering btn-sm"
+                                    (click)="putToDownOrdering(i)" [disabled]="!((i + 1) < tournament_edit.ordering_sequence.length)">
+                                    <fa-icon [icon]="down_icon"></fa-icon>
+                                  </button>
+                                  <button type="button" class="btn btn-danger btn-ordering btn-sm" (click)="removeOrdering(i)">
+                                    <fa-icon [icon]="x_icon"></fa-icon>
+                                  </button>
+                                </td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </div><div class="row">
+                    <div class="col-md-6">
+                      <table class="table table-striped">
+                        <thead>
+                          <tr>
+                            <th>Critérios de Desempate</th>
+                            <th>Opções</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (tiebreak of tiebreaks_not_selected; track tiebreak; let i = $index) {
+                            <tr>
+                              <td>
+                                {{tiebreak.name}}
+                                @if (tiebreak.description) {
+                                  <small class="d-block text-muted">{{tiebreak.description}}</small>
+                                }
+                              </td>
+                              <td>
+                                <button type="button" class="btn btn-secondary btn-sm" (click)="addTiebreak(tiebreak.id)">
+                                  <fa-icon [icon]="add_icon"></fa-icon>
+                                </button>
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                    <div class="col-md-6">
+                      <table class="table table-striped">
+                        <thead>
+                          <tr>
+                            <th>Critérios de Desempate</th>
+                            <th>Opções</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (tiebreak_id of tournament_edit.tiebreaks; track tiebreak_id; let i = $index) {
+                            <tr>
+                              <td>
+                                {{i+1}} - {{getTiebreak(tiebreak_id)}}
+                                @if (getTiebreakDescription(tiebreak_id)) {
+                                  <small class="d-block text-muted">{{getTiebreakDescription(tiebreak_id)}}</small>
+                                }
+                              </td>
+                              <td>
+                                <button type="button" class="btn btn-secondary btn-sm btn-tiebreaks" (click)="putToUpTiebreak(i)" [disabled]="i === 0">
+                                  <fa-icon [icon]="up_icon"></fa-icon>
+                                </button>
+                                <button type="button" class="btn btn-secondary btn-sm btn-tiebreaks" (click)="putToDownTiebreak(i)"
+                                  [disabled]="!((i + 1) < tournament_edit.tiebreaks.length)">
+                                  <fa-icon [icon]="down_icon"></fa-icon>
+                                </button>
+                                <button type="button" class="btn btn-danger btn-sm btn-tiebreaks" (click)="removeTiebreak(i)">
+                                  <fa-icon [icon]="x_icon"></fa-icon>
+                                </button>
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <!-- Fica sempre visível no rodapé da tela (antes ficava no fim da página). -->
+                  <div class="config-save-bar">
+                    <button class="btn btn-primary" type="submit">Salvar</button>
+                    @if (isConfigDirty()) {
+                      <span class="text-warning-emphasis ms-2">Há alterações não salvas.</span>
+                    }
+                  </div>
+                </form>
+              </div>
+            </div>
+          </ng-template>
+        </ng-container>
+      </nav>
+      <div [ngbNavOutlet]="nav" class="mt-2"></div>
+    </div>
+  }

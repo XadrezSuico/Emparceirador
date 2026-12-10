@@ -1,3 +1,21 @@
 .btn-tiebreaks,.btn-ordering{
   margin-right: 5px;
 }
+
+// Ícone "?" com a explicação da opção (ao passar o mouse).
+.help-icon{
+  margin-left: 6px;
+  color: #6c757d;
+  cursor: help;
+}
+
+// Botão Salvar da Configuração sempre visível no rodapé da tela.
+.config-save-bar{
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: #fff;
+  border-top: 1px solid #dee2e6;
+  padding: 10px 0;
+  margin-top: 1rem;
+}

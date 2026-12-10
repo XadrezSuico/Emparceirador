@@ -1,0 +1,66 @@
+@if (tournament && prizes) {
+  <div>
+    @if (tournament.event) {
+      <h1>{{tournament.event.name}}</h1>
+    }
+    <h2>Torneio: {{tournament.name}}</h2>
+    <hr />
+    <h2>Premiação - {{isFinal() ? 'Final' : 'Provisória, até a Rodada ' + round.number}}</h2>
+    <p class="policy">
+      {{prizes.policy === 'ACCUMULATE'
+        ? 'Os prêmios acumulam: o premiado na classificação geral também concorre na sua categoria.'
+        : 'Cada jogador recebe um prêmio só: o premiado na classificação geral sai da lista da sua categoria.'}}
+    </p>
+    @if (prizes.general.length === 0 && prizes.categories.length === 0) {
+      <p>Nenhum prêmio configurado. Defina os prêmios da classificação geral no torneio e os de cada categoria nas categorias.</p>
+    }
+    @if (prizes.general.length > 0) {
+      <h3>Classificação Geral</h3>
+      <ng-container *ngTemplateOutlet="winnersTable; context: { $implicit: prizes.general, showCategory: true }"></ng-container>
+    }
+    @for (group of prizes.categories; track group.category.uuid) {
+      <h3>{{group.category.name}}</h3>
+      @if (group.winners.length === 0) {
+        <p>Nenhum jogador elegível.</p>
+      } @else {
+        <ng-container *ngTemplateOutlet="winnersTable; context: { $implicit: group.winners, showCategory: false }"></ng-container>
+      }
+    }
+    @if (hasTies()) {
+      <p class="legend">* Colocação dividida (empate em todos os critérios): aplique o regulamento do torneio.</p>
+    }
+  </div>
+}
+
+<ng-template #winnersTable let-winners let-showCategory="showCategory">
+  <table>
+    <thead>
+      <tr>
+        <th>Prêmio</th>
+        <th>Pos.</th>
+        <th class="name">Nome</th>
+        <th>Tít.</th>
+        <th>Rtg</th>
+        @if (showCategory) {
+          <th>Categoria</th>
+        }
+        <th>Pts</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (w of winners; track w.player.uuid) {
+        <tr>
+          <td>{{w.prize}}º</td>
+          <td>{{w.place}}{{w.tied ? '*' : ''}}</td>
+          <td class="name">{{w.player.name | playerName: tournament}}</td>
+          <td>{{w.player.title}}</td>
+          <td>{{w.player.fide_rating || w.player.nat_rating || ''}}</td>
+          @if (showCategory) {
+            <td>{{w.category?.abbr || w.category?.name}}</td>
+          }
+          <td><strong>{{w.points}}</strong></td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</ng-template>

@@ -1,7 +1,11 @@
 <ng-template #categoryForm let-modal>
   <div class="modal-header">
-    <h4 class="modal-title" id="modal-basic-title" *ngIf="!category.uuid">Nova Categoria</h4>
-    <h4 class="modal-title" id="modal-basic-title" *ngIf="category.uuid">Editar Categoria</h4>
+    @if (!category.uuid) {
+      <h4 class="modal-title" id="modal-basic-title">Nova Categoria</h4>
+    }
+    @if (category.uuid) {
+      <h4 class="modal-title" id="modal-basic-title">Editar Categoria</h4>
+    }
     <button type="button" class="btn-close" aria-label="Close" (click)="modal.dismiss('Cross click')"></button>
   </div>
   <form #form="ngForm" (ngSubmit)="save()">
@@ -14,6 +18,11 @@
         <label for="abbr">Abreviação:</label>
         <input type="text" name="abbr" id="abbr" class="form-control" [(ngModel)]="category.abbr" />
       </div>
+      <div class="form-group">
+        <label for="prizes">Prêmios da categoria:</label>
+        <input type="number" min="0" step="1" name="prizes" id="prizes" class="form-control" [(ngModel)]="category.prizes" />
+        <small class="text-muted">Quantos jogadores da categoria são premiados (0 = sem premiação própria).</small>
+      </div>
     </div>
     <div class="modal-footer">
       <button type="submit" class="btn btn-outline-dark">Salvar</button>
@@ -23,22 +32,28 @@
 
 
 <button class="btn btn-outline-primary" (click)="new_category(categoryForm)">Nova Categoria</button>
-<table class="table table-striped" *ngIf="categories">
-  <thead>
-    <tr>
-      <th scope="col">Nome</th>
-      <th scope="col">Abreviação</th>
-      <th scope="col">Opções</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr *ngFor="let category of categories">
-      <td>{{category.name}}</td>
-      <td>{{category.abbr}}</td>
-      <td>
-        <button class="btn btn-outline-primary" (click)="get(categoryForm,category.uuid)">Editar</button>
-        <button class="btn btn-outline-danger" (click)="remove(category.uuid)">Apagar</button>
-      </td>
-    </tr>
-  </tbody>
-</table>
+@if (categories) {
+  <table class="table table-striped">
+    <thead>
+      <tr>
+        <th scope="col">Nome</th>
+        <th scope="col">Abreviação</th>
+        <th scope="col">Prêmios</th>
+        <th scope="col">Opções</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (category of categories; track category) {
+        <tr>
+          <td>{{category.name}}</td>
+          <td>{{category.abbr}}</td>
+          <td>{{category.prizes || 0}}</td>
+          <td>
+            <button class="btn btn-outline-primary" (click)="get(categoryForm,category.uuid)">Editar</button>
+            <button class="btn btn-outline-danger" (click)="remove(category.uuid)">Apagar</button>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

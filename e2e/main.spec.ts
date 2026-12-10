@@ -1,6 +1,8 @@
 import { BrowserContext, ElectronApplication, Page, _electron as electron } from 'playwright';
 import { test, expect } from '@playwright/test';
-const PATH = require('path');
+import * as PATH from 'path';
+import * as FS from 'fs';
+import * as OS from 'os';
 
 test.describe('Check Home Page', async () => {
   let app: ElectronApplication;
@@ -8,7 +10,12 @@ test.describe('Check Home Page', async () => {
   let context: BrowserContext;
 
   test.beforeAll( async () => {
-    app = await electron.launch({ args: [PATH.join(__dirname, '../app/main.js'), PATH.join(__dirname, '../app/package.json')] });
+    // Pasta de dados temporária: o app cria/migra o banco em userData e o teste
+    // não pode mexer no banco real de quem roda os testes.
+    const userDataDir = FS.mkdtempSync(PATH.join(OS.tmpdir(), 'xadrezsuico-e2e-'));
+    app = await electron.launch({
+      args: [PATH.join(__dirname, '../app/main.js'), PATH.join(__dirname, '../app/package.json'), `--user-data-dir=${userDataDir}`]
+    });
     context = app.context();
     await context.tracing.start({ screenshots: true, snapshots: true });
     firstWindow = await app.firstWindow();
@@ -49,7 +56,7 @@ test.describe('Check Home Page', async () => {
   test('Check title', async () => {
     const elem = await firstWindow.$('app-home h1');
     const text = await elem.innerText();
-    expect(text).toBe('App works !');
+    expect(text).toContain('XadrezSuíço Emparceirador');
   });
 
   test.afterAll( async () => {

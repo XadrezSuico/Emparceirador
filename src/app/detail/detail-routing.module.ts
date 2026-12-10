@@ -1,3 +1,5 @@
+import { CrosstableComponent } from './../print/reports/crosstable/crosstable.component';
+import { PrizesComponent } from './../print/reports/prizes/prizes.component';
 import { ListStandingsComponent } from './../print/reports/list-standings/list-standings.component';
 import { ListPairingsComponent } from './../print/reports/list-pairings/list-pairings.component';
 import { DashboardEventComponent } from './../pages/event/dashboard-event/dashboard-event.component';
@@ -22,6 +24,8 @@ const routes: Routes = [
           { path: 'players', component: ListPlayersComponent },
           { path: 'pairings/:round_uuid', component: ListPairingsComponent },
           { path: 'standings/:round_uuid/:category_uuid', component: ListStandingsComponent },
+          { path: 'crosstable/:round_uuid', component: CrosstableComponent },
+          { path: 'prizes/:round_uuid', component: PrizesComponent },
         ]
       }
     ]

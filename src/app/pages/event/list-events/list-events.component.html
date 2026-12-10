@@ -17,16 +17,18 @@
               <th>Opções</th>
             </thead>
             <tbody>
-              <tr *ngFor="let event of events">
-                <td>{{event.uuid}}</td>
-                <td>{{event.name}}</td>
-                <td>{{event.place}}</td>
-                <td>{{event.date_start}} - {{event.date_finish}}</td>
-                <td>
-                  <a routerLink="/event/{{event.uuid}}/dashboard" class="btn btn-success btn-functions">Abrir</a>
-                  <button type="button" class="btn btn-danger btn-functions" (click)="openDeleteDialog(event)">Excluir</button>
-                </td>
-              </tr>
+              @for (event of events; track event) {
+                <tr>
+                  <td>{{event.uuid}}</td>
+                  <td>{{event.name}}</td>
+                  <td>{{event.place}}</td>
+                  <td>{{event.date_start}} - {{event.date_finish}}</td>
+                  <td>
+                    <a routerLink="/event/{{event.uuid}}/dashboard" class="btn btn-success btn-functions">Abrir</a>
+                    <button type="button" class="btn btn-danger btn-functions" (click)="openDeleteDialog(event)">Excluir</button>
+                  </td>
+                </tr>
+              }
             </tbody>
           </table>
         </div>

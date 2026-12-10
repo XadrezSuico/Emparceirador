@@ -1,13 +1,15 @@
-import { Component, EventEmitter, NgZone, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, NgZone, OnInit, Output, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { faFolderOpen, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
 import { ElectronService } from '../../../core/services';
 import Swal from 'sweetalert2';
 
 @Component({
-  selector: 'app-event-nav',
-  templateUrl: './event-nav.component.html',
-  styleUrls: ['./event-nav.component.scss']
+    selector: 'app-event-nav',
+    templateUrl: './event-nav.component.html',
+    styleUrls: ['./event-nav.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class EventNavComponent implements OnInit {
 
@@ -24,7 +26,6 @@ export class EventNavComponent implements OnInit {
     ) {
 
     this.electronService.ipcRenderer.on("controllers.events.imported",(_event,value) => {
-      console.log(value);
 
       this.zone.run(() => {
         this.event_imported_emitter.emit();
@@ -47,6 +48,14 @@ export class EventNavComponent implements OnInit {
           });
         }
       })
+    });
+    this.electronService.ipcRenderer.on("controllers.events.import.error",(_event,value) => {
+      Swal.fire({
+        title: 'Erro na importação',
+        text: (value && value.message) ? value.message : 'Não foi possível importar o arquivo.',
+        icon: 'error',
+        confirmButtonText: 'Fechar'
+      });
     });
     this.electronService.ipcRenderer.on("controllers.events.import.confirm",(_event,value) => {
       let html = value.message;

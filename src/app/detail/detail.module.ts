@@ -1,3 +1,5 @@
+import { CrosstableComponent } from '../print/reports/crosstable/crosstable.component';
+import { PrizesComponent } from '../print/reports/prizes/prizes.component';
 import { ListStandingsComponent } from './../print/reports/list-standings/list-standings.component';
 import { ListPairingsComponent } from './../print/reports/list-pairings/list-pairings.component';
 import { PlayersReportComponent } from './../pages/event/dashboard-event/components/tournament/print/players-report/players-report.component';
@@ -17,7 +19,7 @@ import { DetailRoutingModule } from './detail-routing.module';
 import { DetailComponent } from './detail.component';
 import { SharedModule } from '../shared/shared.module';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { NgxMaskModule } from 'ngx-mask';
+import { NgxMaskDirective } from 'ngx-mask';
 import { NgbModule } from '@ng-bootstrap/ng-bootstrap';
 import { PrintLayoutComponent } from '../print/print-layout/print-layout.component';
 import { ListPlayersComponent } from '../print/reports/list-players/list-players.component';
@@ -39,8 +41,10 @@ import { ListPlayersComponent } from '../print/reports/list-players/list-players
     PrintLayoutComponent,
     ListPlayersComponent,
     ListPairingsComponent,
-    ListStandingsComponent
+    ListStandingsComponent,
+    CrosstableComponent,
+    PrizesComponent
   ],
-  imports: [CommonModule, SharedModule, DetailRoutingModule,FontAwesomeModule,NgxMaskModule.forChild(),NgbModule]
+  imports: [CommonModule, SharedModule, DetailRoutingModule,FontAwesomeModule,NgxMaskDirective,NgbModule]
 })
 export class DetailModule {}

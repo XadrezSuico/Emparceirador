@@ -1,17 +1,20 @@
 /* tslint:disable:no-unused-variable */
-import { async, ComponentFixture, TestBed } from '@angular/core/testing';
+import { waitForAsync, ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { DebugElement } from '@angular/core';
+import { DebugElement, NO_ERRORS_SCHEMA } from '@angular/core';
 
 import { EventNavComponent } from './event-nav.component';
+import { ELECTRON_SERVICE_MOCK_PROVIDER } from '../../../testing/electron-service.mock';
 
 describe('EventNavComponent', () => {
   let component: EventNavComponent;
   let fixture: ComponentFixture<EventNavComponent>;
 
-  beforeEach(async(() => {
+  beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
-      declarations: [ EventNavComponent ]
+      providers: [ELECTRON_SERVICE_MOCK_PROVIDER],
+      declarations: [ EventNavComponent ],
+      schemas: [NO_ERRORS_SCHEMA]
     })
     .compileComponents();
   }));

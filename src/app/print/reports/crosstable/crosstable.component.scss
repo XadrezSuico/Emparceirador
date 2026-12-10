@@ -1,0 +1,49 @@
+table {
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+}
+
+h1, h2 {
+  text-align: center;
+}
+
+h1 {
+  font-size: 22px;
+}
+
+h2 {
+  font-size: 18px;
+}
+
+table, th, td {
+  border: 1px solid black;
+  border-collapse: collapse;
+}
+
+td, th {
+  padding: 1px 3px;
+}
+
+.name {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cell {
+  white-space: nowrap;
+}
+
+.self {
+  background: #ddd;
+}
+
+.color {
+  font-size: 9px;
+  margin-left: 1px;
+}
+
+.legend {
+  font-size: 11px;
+  margin-top: 6px;
+}

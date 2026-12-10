@@ -9,25 +9,71 @@
     <h6>Status: {{selected_round_status.message}}.</h6>
   </div>
   <div class="col-md-12">
-    <button type="button" class="btn btn-lg btn-primary btn-functions" (click)="generateRound()" *ngIf="tournament.tournament_type === 'SWISS' && selected_round_status.can_pairing">Emparceirar Rodada</button>
-    <button type="button" class="btn btn-lg btn-primary btn-functions" (click)="generateRound()" *ngIf="tournament.tournament_type === 'SCHURING' && selected_round_status.can_pairing">Emparceirar Torneio</button>
+    @if (tournament.tournament_type === 'SWISS' && selected_round_status.can_pairing) {
+      <button type="button" class="btn btn-lg btn-primary btn-functions" (click)="generateRound()">Emparceirar Rodada</button>
+    }
+    @if (tournament.tournament_type === 'SCHURING' && selected_round_status.can_pairing) {
+      <button type="button" class="btn btn-lg btn-primary btn-functions" (click)="generateRound()">Emparceirar Torneio</button>
+    }
 
-    <button type="button" class="btn btn-lg btn-primary btn-functions" (click)="printReport()" *ngIf="selected_round_number">Imprimir Emparceiramentos</button>
+    @if (selected_round_number) {
+      <button type="button" class="btn btn-lg btn-primary btn-functions" (click)="printReport()">Imprimir Emparceiramentos</button>
+    }
 
-    <button type="button" class="btn btn-sm btn-danger btn-functions" (click)="showUnpairRoundModal()" *ngIf="tournament.tournament_type === 'SWISS' && selected_round_status.can_unpair && last_round_number > 0">Desfazer Rodada</button>
-    <button type="button" class="btn btn-sm btn-danger btn-functions" (click)="showUnpairRoundModal()" *ngIf="tournament.tournament_type === 'SCHURING' && selected_round_status.can_unpair && last_round_number > 0">Desfazer Torneio</button>
+    @if (tournament.tournament_type === 'SWISS' && selected_round_status.can_unpair && last_round_number > 0) {
+      <button type="button" class="btn btn-sm btn-danger btn-functions" (click)="showUnpairRoundModal()">Desfazer Rodada</button>
+    }
+    @if (tournament.tournament_type === 'SCHURING' && selected_round_status.can_unpair && last_round_number > 0) {
+      <button type="button" class="btn btn-sm btn-danger btn-functions" (click)="showUnpairRoundModal()">Desfazer Torneio</button>
+    }
   </div>
 </div>
 <hr/>
 
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setEmptyResult()" *ngIf="pointsButtonsEnabled()">Vazio</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(1,0)" *ngIf="pointsButtonsEnabled()">1 | 0</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0,1)" *ngIf="pointsButtonsEnabled()">0 | 1</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0.5,0.5)" *ngIf="pointsButtonsEnabled()">1/2 | 1/2</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0,0)" *ngIf="pointsButtonsEnabled()">0 | 0</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(1,0)" *ngIf="pointsButtonsEnabled()">+ | -</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,1)" *ngIf="pointsButtonsEnabled()">- | +</button>
-<button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,0)" *ngIf="pointsButtonsEnabled()">- | -</button>
+@if (pointsButtonsEnabled()) {
+  <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setEmptyResult()"
+  ngbTooltip="Apaga o resultado da mesa selecionada (partida ainda não terminada). Atalho: 0" placement="bottom" container="body">Vazio</button>
+}
+@if (pointsButtonsEnabled()) {
+  <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(1,0)"
+  ngbTooltip="Vitória das Brancas. Atalho: 1" placement="bottom" container="body">1 | 0</button>
+}
+@if (pointsButtonsEnabled()) {
+  <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0,1)"
+  ngbTooltip="Vitória das Negras. Atalho: 3" placement="bottom" container="body">0 | 1</button>
+}
+@if (pointsButtonsEnabled()) {
+  <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0.5,0.5)"
+  ngbTooltip="Empate: meio ponto para cada jogador. Atalho: 2" placement="bottom" container="body">1/2 | 1/2</button>
+}
+@if (pointsButtonsEnabled()) {
+  <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResult(0,0)"
+  ngbTooltip="Partida jogada em que nenhum dos dois pontua (ex.: ambos punidos pelo árbitro). Atalho: 7" placement="bottom" container="body">0 | 0</button>
+}
+@if (pointsButtonsEnabled()) {
+  <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(1,0)"
+  ngbTooltip="W.O. das Negras: o jogador de Negras não compareceu. Brancas recebem {{forfeitWinPoints()}} ponto(s) (configurável no torneio) e Negras 0. Pelas regras FIDE, a partida não conta como jogada: os dois podem se enfrentar de novo. Atalho: 4" placement="bottom" container="body">+ | -</button>
+}
+@if (pointsButtonsEnabled()) {
+  <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,1)"
+  ngbTooltip="W.O. das Brancas: o jogador de Brancas não compareceu. Negras recebem {{forfeitWinPoints()}} ponto(s) (configurável no torneio) e Brancas 0. Pelas regras FIDE, a partida não conta como jogada: os dois podem se enfrentar de novo. Atalho: 5" placement="bottom" container="body">- | +</button>
+}
+@if (pointsButtonsEnabled()) {
+  <button type="button" class="btn btn-sm btn-primary btn-result" (click)="setResultWO(0,0)"
+  ngbTooltip="W.O. duplo: nenhum dos dois jogadores compareceu. Ambos ficam com 0 ponto. Atalho: 6" placement="bottom" container="body">- | -</button>
+}
+@if (manualAdjustEnabled()) {
+  <span class="manual-adjust">
+    @if (!pairings[row_selected].is_bye) {
+      <button type="button" class="btn btn-sm btn-outline-secondary btn-result" (click)="swapColors()"
+      ngbTooltip="Ajuste manual do árbitro: inverte as cores dos jogadores desta mesa. Se a mesa já tem resultado, ele acompanha os jogadores." placement="bottom" container="body">Inverter cores</button>
+    }
+    @if (canSwapSelectedPlayers()) {
+      <button type="button" class="btn btn-sm btn-outline-secondary btn-result" (click)="showSwapPlayersModal()"
+      ngbTooltip="Ajuste manual do árbitro: troca um jogador desta mesa com um jogador de outra mesa ou com quem está de bye. Quem for para o lugar do bye pode ficar de bye ou ausente (0 ponto, para quem não veio). Só para mesas ainda sem resultado." placement="bottom" container="body">Trocar jogador</button>
+    }
+  </span>
+}
 
 <table class="table table-striped text-center">
   <thead>
@@ -39,12 +85,21 @@
     </tr>
   </thead>
   <tbody>
-    <tr *ngFor="let pairing of pairings; let i = index" (click)="selectRow(i)" [ngClass]="i == row_selected ? 'row-selected' : ''">
-      <td>{{(pairing.is_bye) ? "-" : pairing.number}}</td>
-      <td>{{pairing.player_a.name}} [{{getPoints(pairing.player_a,selected_round_number)}}]</td>
-      <td>{{getPairingResult(pairing)}}</td>
-      <td>{{ ((pairing.is_bye) ? 'BYE' : pairing.player_b.name.concat(" [").concat(getPoints(pairing.player_b,selected_round_number)).concat("]")) }}</td>
-    </tr>
+    @for (pairing of pairings; track pairing; let i = $index) {
+      <tr (click)="selectRow(i)" [ngClass]="i === row_selected ? 'row-selected' : ''">
+        <td>{{(pairing.is_bye) ? "-" : pairing.number}}</td>
+        <td><span class="text-muted" title="Número inicial">({{pairing.player_a.start_number}})</span> {{pairing.player_a.name | playerName: tournament}} [{{getPoints(pairing.player_a,selected_round_number)}}]</td>
+        <td>{{getPairingResult(pairing)}}</td>
+        <td>
+          @if (pairing.is_bye) {
+            {{(pairing.bye_type === 'ABSENT') ? 'AUSENTE' : 'BYE'}}
+          }
+          @if (!pairing.is_bye) {
+            <span class="text-muted" title="Número inicial">({{pairing.player_b?.start_number}})</span> {{pairing.player_b?.name | playerName: tournament}} [{{getPoints(pairing.player_b,selected_round_number)}}]
+          }
+        </td>
+      </tr>
+    }
   </tbody>
 
 </table>

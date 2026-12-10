@@ -1,14 +1,16 @@
 import { Category } from './../../../../../../_interfaces/category';
 import { Tournament } from './../../../../../../_interfaces/tournament';
-import { Component, Input, OnInit, OnChanges, SimpleChanges, EventEmitter, Output } from '@angular/core';
+import { Component, Input, OnInit, OnChanges, SimpleChanges, EventEmitter, Output, ChangeDetectionStrategy } from '@angular/core';
 import { ElectronService } from '../../../../../../../app/core/services';
 
 import Swal from 'sweetalert2';
 
 @Component({
-  selector: 'app-results-tournament',
-  templateUrl: './results-tournament.component.html',
-  styleUrls: ['./results-tournament.component.scss']
+    selector: 'app-results-tournament',
+    templateUrl: './results-tournament.component.html',
+    styleUrls: ['./results-tournament.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class ResultsTournamentComponent implements OnInit, OnChanges {
 
@@ -55,7 +57,6 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
     if(tournament_request.ok === 1){
       this.internal_tournament = tournament_request.tournament;
 
-      console.log(this.internal_tournament);
 
 
       this.categories = [];
@@ -108,7 +109,6 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
         }
       }else{
         if(this.selected_round_number > 0){
-          let category = this.categories[this.category_index_selected];
           let retorno = await this.electronService.ipcRenderer.invoke("controller.standings.listFromCategoryAndRoundNumber", this.internal_tournament.uuid, category.uuid, this.selected_round_number);
           if(retorno.ok){
             this.standings = retorno.standings;
@@ -123,7 +123,6 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
   async getTiebreaks(){
     if(this.internal_tournament){
       let retorno = await this.electronService.ipcRenderer.invoke("controller.tiebreaks.getFromList", this.internal_tournament.tiebreaks);
-      console.log(retorno);
       if(retorno.ok){
         this.tiebreaks = retorno.tiebreaks;
       }
@@ -140,14 +139,81 @@ export class ResultsTournamentComponent implements OnInit, OnChanges {
    */
 
 
+  async printCrosstable() {
+    this.is_requesting_emmiter.emit(true);
+    try {
+      await this.electronService.ipcRenderer.invoke("controller.standings.generateCrosstableReport", this.internal_tournament.uuid, this.selected_round_number);
+    } finally {
+      this.is_requesting_emmiter.emit(false);
+    }
+  }
+
+  // Arquivo TRF da FIDE até a rodada selecionada. Os dados do cabeçalho que o
+  // sistema não guarda (federação, árbitros) são pedidos aqui e lembrados no
+  // computador para a próxima exportação.
+  async exportTrf() {
+    const saved = JSON.parse(localStorage.getItem('trf_options') || '{}');
+    const escape = (v) => String(v || '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const form = await Swal.fire({
+      title: 'Exportar TRF (FIDE)',
+      html:
+        '<p style="font-size:0.9em">Resultados até a rodada ' + this.selected_round_number + '. Os campos abaixo vão no cabeçalho do arquivo (podem ficar em branco).</p>' +
+        '<input id="trf_federation" class="swal2-input" maxlength="3" placeholder="Federação (ex.: BRA)" value="' + escape(saved.federation) + '">' +
+        '<input id="trf_city" class="swal2-input" placeholder="Cidade (padrão: local do evento)" value="' + escape(saved.city) + '">' +
+        '<input id="trf_chief" class="swal2-input" placeholder="Árbitro principal" value="' + escape(saved.chief_arbiter) + '">' +
+        '<input id="trf_deputy" class="swal2-input" placeholder="Árbitro adjunto" value="' + escape(saved.deputy_arbiter) + '">',
+      showCancelButton: true,
+      confirmButtonText: 'Salvar arquivo',
+      cancelButtonText: 'Cancelar',
+      focusConfirm: false,
+      preConfirm: () => ({
+        federation: (document.getElementById('trf_federation') as HTMLInputElement).value.trim().toUpperCase(),
+        city: (document.getElementById('trf_city') as HTMLInputElement).value.trim(),
+        chief_arbiter: (document.getElementById('trf_chief') as HTMLInputElement).value.trim(),
+        deputy_arbiter: (document.getElementById('trf_deputy') as HTMLInputElement).value.trim(),
+      }),
+    });
+    if (!form.isConfirmed) return;
+    localStorage.setItem('trf_options', JSON.stringify(form.value));
+    await this.saveExport('Não foi possível exportar o TRF.', "controller.standings.exportTrf", form.value);
+  }
+
+  // Chama a exportação no processo principal (que abre o "Salvar como") e
+  // avisa o resultado; cancelar o "Salvar como" não mostra nada.
+  private async saveExport(error_text: string, channel: string, ...args: unknown[]) {
+    this.is_requesting_emmiter.emit(true);
+    let result;
+    try {
+      result = await this.electronService.ipcRenderer.invoke(channel, this.internal_tournament.uuid, this.selected_round_number, ...args);
+    } finally {
+      this.is_requesting_emmiter.emit(false);
+    }
+    if (result && result.ok === 1) {
+      Swal.fire({ title: 'Arquivo salvo', text: result.file_path, icon: 'success' });
+    } else if (result && !result.canceled) {
+      Swal.fire({ title: 'Erro', text: result.message || error_text, icon: 'error' });
+    }
+  }
+
+  // Relatório completo até a rodada selecionada, em planilha do Excel (uma aba
+  // por tabela) ou página HTML.
+  async exportReport(format: 'xlsx' | 'html') {
+    await this.saveExport('Não foi possível exportar.', "controller.standings.exportReport", format);
+  }
+
+  async printPrizes() {
+    this.is_requesting_emmiter.emit(true);
+    try {
+      await this.electronService.ipcRenderer.invoke("controller.standings.generatePrizesReport", this.internal_tournament.uuid, this.selected_round_number);
+    } finally {
+      this.is_requesting_emmiter.emit(false);
+    }
+  }
+
   async printReport() {
     this.is_requesting_emmiter.emit(true);
 
-    let report_request = await this.electronService.ipcRenderer.invoke("controller.standings.generateReport", this.internal_tournament.uuid, this.selected_round_number, this.categories[this.category_index_selected].uuid);
-    console.log(report_request);
-    if(report_request.ok === 1){
-
-    }
+    await this.electronService.ipcRenderer.invoke("controller.standings.generateReport", this.internal_tournament.uuid, this.selected_round_number, this.categories[this.category_index_selected].uuid);
 
 
     this.is_requesting_emmiter.emit(false);

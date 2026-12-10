@@ -2,9 +2,10 @@ import { CategoriesTournamentComponent } from './../categories-tournament/catego
 import { PlayersTournamentComponent } from './../players-tournament/players-tournament.component';
 import { PairingsTournamentComponent } from './../pairings-tournament/pairings-tournament.component';
 import { Ordering } from './../../../../../../_interfaces/_enums/_ordering';
-import { Component, EventEmitter, Input, OnInit, Output, ViewChild } from '@angular/core';
-import { faArrowAltCircleDown, faArrowAltCircleUp, faEdit, faListAlt, faTimesCircle } from '@fortawesome/free-regular-svg-icons';
-import { faChessBoard, faMedal, faUsers, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
+import { Component, EventEmitter, Input, OnInit, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { faArrowAltCircleDown, faArrowAltCircleUp, faListAlt, faQuestionCircle, faTimesCircle } from '@fortawesome/free-regular-svg-icons';
+import { faChessBoard, faCog, faMedal, faUsers, faPlusCircle } from '@fortawesome/free-solid-svg-icons';
+import { NgbNav, NgbNavChangeEvent } from '@ng-bootstrap/ng-bootstrap';
 import { ElectronService } from '../../../../../../core/services';
 import { Tournament } from '../../../../../../_interfaces/tournament';
 import { TournamentType } from '../../../../../../_interfaces/_enums/_tournament_type';
@@ -14,16 +15,19 @@ import { Tiebreak } from '../../../../../../_interfaces/_enums/_tiebreak';
 import Swal from 'sweetalert2';
 
 @Component({
-  selector: 'app-dashboard-tournament',
-  templateUrl: './dashboard-tournament.component.html',
-  styleUrls: ['./dashboard-tournament.component.scss']
+    selector: 'app-dashboard-tournament',
+    templateUrl: './dashboard-tournament.component.html',
+    styleUrls: ['./dashboard-tournament.component.scss'],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    standalone: false
 })
 export class DashboardTournamentComponent implements OnInit {
   players_icon = faUsers;
   pairings_icon = faChessBoard;
   results_icon = faListAlt;
   categories_icon = faMedal;
-  edit_icon = faEdit;
+  edit_icon = faCog;
+  help_icon = faQuestionCircle;
 
   add_icon = faPlusCircle;
   up_icon = faArrowAltCircleUp;
@@ -38,6 +42,12 @@ export class DashboardTournamentComponent implements OnInit {
 
   @ViewChild(CategoriesTournamentComponent)
   private categoriesTournamentComponent: CategoriesTournamentComponent;
+
+  @ViewChild('nav')
+  private nav: NgbNav;
+
+  // Configuração como estava no banco (para saber se há alterações não salvas).
+  private config_snapshot: string = '';
 
   list_orderings = [
     {
@@ -98,7 +108,20 @@ export class DashboardTournamentComponent implements OnInit {
     uuid:'',
     name:'',
     rounds_number:0,
-    tournament_type: TournamentType.SWISS
+    tournament_type: TournamentType.SWISS,
+    forfeit_win_points: 1,
+    bye_points: 1,
+    // Torneio novo: exceção de cor da FIDE e "Sobrenome, Nome" ligados por padrão.
+    fide_color_exception: true,
+    initial_color: "WHITE",
+    requested_bye_points: 0.5,
+    requested_bye_max: 0,
+    requested_bye_last_rounds: 0,
+    general_prizes: 0,
+    prize_policy: "ONE_PRIZE",
+    acceleration: "NONE",
+    double_round_robin: false,
+    names_surname_first: true
   };
 
   last_round_number:number = 0;
@@ -129,16 +152,13 @@ export class DashboardTournamentComponent implements OnInit {
 
   async get(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.tournaments.get", this.tournament_uuid);
-    console.log("dashboard-tournament get");
     if(retorno.ok){
       this.tournament = retorno.tournament;
       this.tournament_edit = JSON.parse(JSON.stringify(retorno.tournament));
 
-      console.log("dashboard-tournament get");
-      console.log(this.tournament);
-      console.log(this.tournament_edit);
 
       this.registerNotSelectedOrdering();
+      this.config_snapshot = JSON.stringify(this.tournament_edit);
 
       await this.getLastRound();
 
@@ -147,9 +167,7 @@ export class DashboardTournamentComponent implements OnInit {
   }
 
   async getLastRound(){
-    console.log("dashboard-tournament getLastRound");
     let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.getLastRound", this.tournament_uuid);
-    console.log(retorno);
     if(retorno.ok){
       this.last_round_number = retorno.round.number;
       this.selected_round_number = retorno.round.number;
@@ -160,8 +178,8 @@ export class DashboardTournamentComponent implements OnInit {
 
 
 
-  async save(){
-    console.log("dashboard-tournament save");
+  // Devolve true se gravou.
+  async save(): Promise<boolean>{
     let retorno;
     if(this.tournament_uuid){
       if(this.last_round_number > this.tournament_edit.rounds_number && this.tournament_edit.tournament_type === TournamentType.SWISS){
@@ -175,7 +193,12 @@ export class DashboardTournamentComponent implements OnInit {
       }else{
         retorno = await this.electronService.ipcRenderer.invoke("controller.tournaments.update", this.tournament_uuid, this.tournament_edit);
         if(retorno.ok === 1){
-          Swal.fire({
+          Swal.fire((retorno.info) ? {
+            title: 'Torneio atualizado',
+            text: retorno.info,
+            icon: 'info',
+            confirmButtonText: 'Fechar',
+          } : {
             title: 'Sucesso!',
             text: 'Torneio atualizado com sucesso!',
             icon: 'success',
@@ -189,6 +212,7 @@ export class DashboardTournamentComponent implements OnInit {
           if(this.last_round_number > 0){
             await this.updateStandings();
           }
+          return true;
         }else{
           Swal.fire({
             title: 'Erro!',
@@ -200,7 +224,6 @@ export class DashboardTournamentComponent implements OnInit {
       }
 
     }else{
-      console.log(this.tournament_edit);
       retorno = await this.electronService.ipcRenderer.invoke("controller.tournaments.create", this.event_uuid, this.tournament_edit);
 
       if(retorno.ok){
@@ -219,7 +242,19 @@ export class DashboardTournamentComponent implements OnInit {
           uuid:'',
           name:'',
           tournament_type: TournamentType.SWISS,
-          rounds_number:0
+          rounds_number:0,
+          forfeit_win_points: 1,
+          bye_points: 1,
+          fide_color_exception: true,
+          initial_color: "WHITE",
+          requested_bye_points: 0.5,
+          requested_bye_max: 0,
+          requested_bye_last_rounds: 0,
+          general_prizes: 0,
+          prize_policy: "ONE_PRIZE",
+          acceleration: "NONE",
+          double_round_robin: false,
+          names_surname_first: true
         };
 
         Swal.fire({
@@ -241,18 +276,70 @@ export class DashboardTournamentComponent implements OnInit {
         });
       }
     }
-
-    console.log(retorno);
+    return false;
   }
 
+  isConfigDirty(): boolean {
+    return !!this.tournament_uuid && this.config_snapshot !== '' && JSON.stringify(this.tournament_edit) !== this.config_snapshot;
+  }
+
+  // Ao sair da Configuração com alterações não salvas, pergunta o que fazer.
+  // Não salva sozinho: salvar pode recalcular rodadas já jogadas (pontos do bye
+  // e do W.O.) ou ser recusado (ex.: número de rodadas menor que o jogado).
+  async onNavChange(event: NgbNavChangeEvent){
+    if(event.activeId !== 'config' || !this.isConfigDirty()) return;
+    event.preventDefault();
+    let answer = await Swal.fire({
+      title: 'Salvar a configuração?',
+      text: 'Há alterações na configuração do torneio que ainda não foram salvas.',
+      icon: 'question',
+      showDenyButton: true,
+      showCancelButton: true,
+      confirmButtonText: 'Salvar',
+      denyButtonText: 'Descartar alterações',
+      cancelButtonText: 'Continuar editando',
+    });
+    if(answer.isConfirmed){
+      if(await this.save()) this.nav.select(event.nextId);
+    }else if(answer.isDenied){
+      this.tournament_edit = JSON.parse(this.config_snapshot);
+      this.registerNotSelectedOrdering();
+      this.nav.select(event.nextId);
+    }
+  }
 
   getSystemType(){
     switch(this.tournament.tournament_type){
       case TournamentType.SWISS:
-        return "Suíço em ".concat(String(this.tournament.rounds_number)).concat(" rodada(s)");
+        return "Suíço em ".concat(String(this.tournament.rounds_number)).concat(" rodada(s)")
+          .concat((this.tournament.acceleration === "BAKU") ? ", acelerado (Baku)" : "");
       case TournamentType.SCHURING:
-        return "Round-Robin/Schüring/Todos-contra-todos";
+        return "Round-Robin/Schüring/Todos-contra-todos".concat((this.tournament.double_round_robin) ? ", turno e returno" : "");
     }
+  }
+
+  // Resumo da aceleração Baku (FIDE C.04.7) para o número de rodadas em edição.
+  // Mesma regra de app/helpers/baku.helper.js (FIDE C.04.7), aqui só para o texto
+  // de ajuda, que acompanha o número de rodadas enquanto o árbitro edita.
+  bakuDescription(): string {
+    // Depois da 1ª rodada valem o número de rodadas e o grupo de cima gravados nela.
+    const paired = this.last_round_number > 0;
+    const rounds = (paired && this.tournament.acceleration_rounds)
+      ? Number(this.tournament.acceleration_rounds)
+      : Number(this.tournament_edit.rounds_number) || 0;
+    // A última rodada nunca é acelerada (se o número de rodadas cair depois da 1ª).
+    const current_rounds = Number(this.tournament_edit.rounds_number) || 0;
+    const planned = Math.ceil(rounds / 2);
+    const accelerated = (current_rounds > 0) ? Math.min(planned, current_rounds - 1) : planned;
+    const full = Math.min(Math.ceil(planned / 2), accelerated);
+    if (accelerated < 1) return "";
+    const range = (from: number, to: number) => (from === to) ? String(from) : String(from).concat(" a ").concat(String(to));
+    let text = "Com ".concat(String(rounds)).concat(" rodadas: 1 ponto virtual nas rodadas ").concat(range(1, full));
+    if (accelerated > full) text = text.concat(" e ½ ponto nas rodadas ").concat(range(full + 1, accelerated));
+    const ga = (paired && this.tournament.acceleration_ga_size)
+      ? "nºs 1 a ".concat(String(this.tournament.acceleration_ga_size))
+      : "a primeira metade dos inscritos, arredondada para cima até um número par";
+    return text.concat(". Grupo de cima: ").concat(ga).concat(".");
   }
 
   getTournamentStatus(){
@@ -300,13 +387,23 @@ export class DashboardTournamentComponent implements OnInit {
   async onNewRound(event:string){
     if(event !== "0"){
       let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.get",event);
-      if(retorno.ok == 1){
+      if(retorno.ok === 1){
         this.last_round_number = retorno.round.number;
         this.selected_round_number = this.last_round_number;
 
+        // A 1ª rodada pode mudar o torneio (cor inicial sorteada): recarrega os dados.
+        if(Number(retorno.round.number) === 1){
+          let tournament_request = await this.electronService.ipcRenderer.invoke("controller.tournaments.get", this.tournament_uuid);
+          if(tournament_request && tournament_request.ok === 1){
+            this.tournament = tournament_request.tournament;
+            this.tournament_edit = JSON.parse(JSON.stringify(tournament_request.tournament));
+            this.registerNotSelectedOrdering();
+            this.config_snapshot = JSON.stringify(this.tournament_edit);
+          }
+        }
+
         this.onResultChange();
       }
-      console.log(retorno);
     }else{
       this.last_round_number = 0;
       this.selected_round_number = this.last_round_number;
@@ -333,10 +430,7 @@ export class DashboardTournamentComponent implements OnInit {
   async updateStandings(){
     let first_round_request = await this.electronService.ipcRenderer.invoke("controller.rounds.getByNumber",this.tournament.uuid,1);
     if(first_round_request.ok === 1){
-      let retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
-      if(retorno.ok == 1){
-        console.log("Standings updated");
-      }
+      await this.electronService.ipcRenderer.invoke("controller.rounds.updateStandings",first_round_request.round.uuid);
     }
   }
 
@@ -418,7 +512,6 @@ export class DashboardTournamentComponent implements OnInit {
         }
       }else{
         let  retorno = await this.electronService.ipcRenderer.invoke("controller.rounds.canGenerateNewRound", this.tournament_uuid);
-        console.log(retorno);
         if(retorno.ok){
           if(retorno.result){
             this.tournament_status = {
@@ -456,9 +549,15 @@ export class DashboardTournamentComponent implements OnInit {
     return "-";
   }
 
+  getTiebreakDescription(tiebreak_id){
+    if(this.tiebreaks_by_id[tiebreak_id])
+    return this.tiebreaks_by_id[tiebreak_id].description;
+
+    return "";
+  }
+
   async getTiebreaks(){
     let retorno = await this.electronService.ipcRenderer.invoke("controller.tiebreaks.get");
-    console.log(retorno);
     this.tiebreaks = [];
     this.tiebreaks_by_id = {};
 
@@ -481,7 +580,6 @@ export class DashboardTournamentComponent implements OnInit {
         this.tiebreaks_by_id[tiebreak.id] = tiebreak;
       }
 
-      console.log(this.tiebreaks_by_id);
 
       this.registerNotSelectedTiebreaks();
     }

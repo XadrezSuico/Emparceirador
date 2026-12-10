@@ -1,0 +1,66 @@
+@if (tournament && table) {
+  <div>
+    @if (tournament.event) {
+      <h1>{{tournament.event.name}}</h1>
+    }
+    <h2>Torneio: {{tournament.name}}</h2>
+    <hr />
+    <h2>Tabela Cruzada - {{isFinal() ? 'Final' : 'Até a Rodada ' + round.number}}</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Pos.</th>
+          <th>No.</th>
+          <th class="name">Nome</th>
+          <th>Tít.</th>
+          <th>Fed.</th>
+          <th>Rtg</th>
+          @for (column of table.columns; track $index) {
+            <th>{{table.type === 'SWISS' ? column + 'ª' : column}}</th>
+          }
+          <th>Pts</th>
+          @for (tiebreak of tiebreaks; track $index; let i = $index) {
+            <th>Des{{i+1}}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of table.rows; track row.uuid) {
+          <tr>
+            <td><strong>{{row.rank}}</strong></td>
+            <td>{{row.place}}</td>
+            <td>{{row.start_number}}</td>
+            <td class="name">{{row.name | playerName: tournament}}</td>
+            <td>{{row.title}}</td>
+            <td>{{row.federation}}</td>
+            <td>{{row.rating || ''}}</td>
+            @for (cell of row.cells; track $index) {
+              <td class="cell" [class.self]="cell.kind === 'self'">
+                {{cell.text}}@if (cell.color) {<span class="color">{{cell.color}}</span>}@if (cell.result) {<strong> {{cell.result}}</strong>}
+              </td>
+            }
+            <td><strong>{{row.points}}</strong></td>
+            @for (value of row.tiebreaks; track $index) {
+              <td>{{value}}</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p class="legend">
+      @if (table.type === 'SWISS') {
+        # = número da linha. Em cada rodada: # do adversário, cor (b = Brancas, p = Pretas) e resultado.
+        + / - = vitória / derrota por W.O.; bye = bye do emparceiramento; — = rodada sem jogar.
+      } @else {
+        Resultado do jogador da linha contra o da coluna (colunas pelo # da linha). + / - = W.O.
+      }
+    </p>
+    <strong>Desempates:</strong>
+    <ol>
+      @for (tiebreak of tiebreaks; track $index; let i = $index) {
+        <li>Des{{i+1}} - {{tiebreak.name}}</li>
+      }
+    </ol>
+  </div>
+}

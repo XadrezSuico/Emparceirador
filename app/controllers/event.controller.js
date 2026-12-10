@@ -42,14 +42,18 @@ async function need_export(event_uuid) {
 }
 
 async function create(e, event, is_import = false){
+  // Datas digitadas na tela: formato DD/MM/AAAA, data existente e final não
+  // antes da inicial (antes, data incompleta fazia a criação falhar sem aviso).
+  let dates = dateHelper.validateEventDates(event && event.date_start, event && event.date_finish);
+  if (dates.ok !== 1) return { ok: 0, error: 1, message: dates.message };
   try {
     await database.sync();
 
 
     const resultadoCreate = await Events.create({
         name: event.name,
-        date_start: dateHelper.convertToSql(event.date_start),
-        date_finish: dateHelper.convertToSql(event.date_finish),
+        date_start: dates.date_start,
+        date_finish: dates.date_finish,
         time_control: event.time_control,
         place: event.place,
         file_path: event.file_path,
@@ -154,11 +158,13 @@ async function get(e,uuid) {
 
 
 async function update(e,event){
+  let dates = dateHelper.validateEventDates(event && event.date_start, event && event.date_finish);
+  if (dates.ok !== 1) return { ok: 0, error: 1, message: dates.message };
   try {
       let resultado = await Events.update({
       name: event.name,
-      date_start: dateHelper.convertToSql(event.date_start),
-      date_finish: dateHelper.convertToSql(event.date_finish),
+      date_start: dates.date_start,
+      date_finish: dates.date_finish,
       place: event.place,
       time_control: event.time_control,
       file_path: event.file_path,

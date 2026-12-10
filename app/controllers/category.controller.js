@@ -202,6 +202,11 @@ async function remove(e, uuid, is_delete_event = false) {
       // A categoria é obrigatória para o jogador: apagar uma categoria em uso
       // deixaria jogadores sem categoria (o banco zera a referência).
       if (!is_delete_event) {
+        // Todo jogador precisa de categoria: sem nenhuma, não dá para inscrever.
+        let categories_count = await Categories.count({ where: { tournamentUuid: category.tournamentUuid } });
+        if (categories_count <= 1) {
+          return { ok: 0, error: 1, message: "Não é possível apagar a única categoria do torneio: todo jogador precisa de uma categoria. Para mudar o nome, edite a categoria." };
+        }
         let players_count = await Players.count({ where: { categoryUuid: uuid } });
         if (players_count > 0) {
           return {

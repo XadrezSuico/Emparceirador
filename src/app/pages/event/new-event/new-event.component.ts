@@ -5,6 +5,7 @@ import { ElectronService } from '../../../core/services';
 import { Router } from '@angular/router';
 
 import Swal from 'sweetalert2';
+import { todayBr } from '../../../shared/today-br';
 
 @Component({
     selector: 'app-new-event',
@@ -63,7 +64,7 @@ export class NewEventComponent implements OnInit {
     if(this.xadrezsuico.file_path){
       let retorno = await this.electronService.ipcRenderer.invoke("controller.events.create", this.xadrezsuico);
 
-      if(retorno.ok === 1){
+      if(retorno && retorno.ok === 1){
         Swal.fire({
           title: 'Sucesso!',
           text: 'Evento criado com sucesso!',
@@ -75,6 +76,14 @@ export class NewEventComponent implements OnInit {
           timerProgressBar: true,
         });
         this.router.navigate(["/event/".concat(retorno.data.uuid).concat("/dashboard")]);
+      }else{
+        // Ex.: data incompleta ou final antes da inicial (antes não aparecia nada).
+        Swal.fire({
+          title: 'Erro!',
+          text: (retorno && retorno.message) ? retorno.message : 'Não foi possível criar o evento.',
+          icon: 'error',
+          confirmButtonText: 'Fechar'
+        });
       }
     }else{
       Swal.fire({
@@ -86,6 +95,11 @@ export class NewEventComponent implements OnInit {
     }
   }
 
+
+  // Botão "Hoje" ao lado das datas.
+  setToday(field: 'date_start' | 'date_finish'){
+    this.xadrezsuico[field] = todayBr();
+  }
 
   async openSaveDialog(){
     await this.electronService.ipcRenderer.invoke("controller.import-export.save_file_dialog","controllers.events.selectedFile");

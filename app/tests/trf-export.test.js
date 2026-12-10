@@ -75,13 +75,22 @@ test('TRF do torneio pelo controller, com as rodadas jogadas', async () => {
   assert.equal(codes, '==U');
 });
 
-test('W.O. com meio ponto (regulamento): continua "+" para quem compareceu', () => {
+test('W.O. e bye que não valem 1 ponto (regulamento) vão como rodada sem jogar, para os códigos somarem os pontos', () => {
   const number = new Map([['a', 1], ['b', 2]]);
   const wo = { round_number: 1, player_a_uuid: 'a', player_b_uuid: 'b', player_a_result: 0.5, player_b_result: 0, player_b_wo: true, have_result: true };
-  assert.equal(trfExport.cell(wo, 'a', number, 1), '   2 w +');
-  assert.equal(trfExport.cell(wo, 'b', number, 1), '   1 b -');
+  assert.equal(trfExport.cell(wo, 'a', number, 0.5), '0000 - H');
+  assert.equal(trfExport.cell(wo, 'b', number, 0.5), '0000 - Z');
+  const wo_zero = { ...wo, player_a_result: 0 };
+  assert.equal(trfExport.cell(wo_zero, 'a', number, 1), '0000 - Z');
+  assert.equal(trfExport.cell(wo_zero, 'b', number, 1), '0000 - Z');
+  // W.O. dos dois lados: "-" para os dois, como antes (vale 0 no TRF).
   const double = { ...wo, player_a_result: 0, player_a_wo: true };
   assert.equal(trfExport.cell(double, 'a', number, 1), '   2 w -');
+  // Bye do emparceiramento de ½ ou 0: H ou Z (U vale 1 no TRF).
+  const pab = { round_number: 2, player_a_uuid: 'a', have_result: true, is_bye: true, bye_type: 'PAB' };
+  assert.equal(trfExport.cell({ ...pab, player_a_result: 0.5 }, 'a', number, 0.5), '0000 - H');
+  assert.equal(trfExport.cell({ ...pab, player_a_result: 0 }, 'a', number, 0), '0000 - Z');
+  assert.equal(trfExport.cell({ ...pab, player_a_result: 1 }, 'a', number, 1), '0000 - U');
 });
 
 test('posição no TRF é única mesmo com colocação dividida', () => {

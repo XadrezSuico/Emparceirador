@@ -27,7 +27,8 @@ test('torneio novo já nasce com a categoria "Absoluto"', async () => {
 
 test('ensureDefault cria "Absoluto" em torneio antigo sem categoria e não duplica', async () => {
   const [t, cat] = await newTournament();
-  assert.equal((await c.categories.remove(null, cat)).ok, 1);
+  // Torneio antigo, de antes da categoria obrigatória (a tela não deixa apagar a única).
+  await model('category.model').destroy({ where: { uuid: cat } });
   assert.equal((await c.categories.ensureDefaultCategory(null, t)).created, true);
   assert.equal((await c.categories.ensureDefaultCategory(null, t)).created, false);
   assert.equal((await c.categories.listFromTournament(null, t)).categories.length, 1);
@@ -83,15 +84,60 @@ test('recusa nome vazio com mensagem', async () => {
   assert.match(r.message, /nome/i);
 });
 
-test('recusa nome repetido no mesmo torneio, ignorando espaços e maiúsculas', async () => {
+test('recusa nome repetido no mesmo torneio, ignorando espaços, maiúsculas e acentos', async () => {
   assert.equal((await c.players.create(null, T, { name: 'Ana Souza', category_uuid: CAT })).ok, 1);
-  for (const name of ['Ana Souza', '  ana   SOUZA ']) {
+  for (const name of ['Ana Souza', '  ana   SOUZA ', 'Âna Sóuza']) {
     const r = await c.players.create(null, T, { name, category_uuid: CAT });
     assert.equal(r.ok, 0, name);
     assert.match(r.message, /Já existe um jogador/);
   }
-  // acentos continuam diferenciando
-  assert.equal((await c.players.create(null, T, { name: 'Âna Souza', category_uuid: CAT })).ok, 1);
+  assert.equal((await c.players.create(null, T, { name: 'José Silva', category_uuid: CAT })).ok, 1);
+  assert.equal((await c.players.create(null, T, { name: 'jose silva', category_uuid: CAT })).ok, 0, 'mesmo nome sem acento');
+});
+
+test('data de nascimento: incompleta, inexistente ou no futuro é recusada com mensagem clara', async () => {
+  for (const [borndate, pattern] of [['12/05', /incompleta/], ['31/02/1990', /inexistente/], ['99/99/9999', /inexistente/], ['01/01/2999', /inexistente|futuro/], ['01/01/2100', /futuro/]]) {
+    const r = await c.players.create(null, T, { name: 'Data ' + borndate, category_uuid: CAT, borndate });
+    assert.equal(r.ok, 0, borndate);
+    assert.match(r.message, pattern, borndate);
+  }
+  const ok = await c.players.create(null, T, { name: 'Data Boa', category_uuid: CAT, borndate: '29/02/2000' });
+  assert.equal(ok.ok, 1, ok.message);
+  const p = (await c.players.get(null, ok.data.uuid)).player;
+  assert.equal(p.borndate, '29/02/2000');
+  // editar com data ruim também é recusado; em branco apaga a data
+  assert.equal((await c.players.update(null, { ...p, borndate: '30/02/2000' })).ok, 0);
+  assert.equal((await c.players.update(null, { ...p, borndate: '' })).ok, 1);
+  assert.ok(!(await c.players.get(null, ok.data.uuid)).player.borndate, 'data apagada');
+});
+
+test('rating: texto ou negativo é recusado; em branco fica sem rating (antes virava o nº 1 na ordenação)', async () => {
+  for (const fide_rating of ['abc', -50, '1850.5', 12000]) {
+    const r = await c.players.create(null, T, { name: 'Rating ' + fide_rating, category_uuid: CAT, fide_rating });
+    assert.equal(r.ok, 0, String(fide_rating));
+    assert.match(r.message, /Rating FIDE inválido/);
+  }
+  const ok = await c.players.create(null, T, { name: 'Rating Texto Numero', category_uuid: CAT, fide_rating: ' 1850 ', nat_rating: '' });
+  assert.equal(ok.ok, 1, ok.message);
+  const p = (await c.players.get(null, ok.data.uuid)).player;
+  assert.equal(p.fide_rating, 1850);
+  assert.equal(p.nat_rating, null);
+  assert.equal((await c.players.update(null, { ...p, fide_rating: '' })).ok, 1);
+  assert.equal((await c.players.get(null, ok.data.uuid)).player.fide_rating, null);
+});
+
+test('rating apagado não vira cabeça de chave: quem fica sem rating vai para o fim da ordenação', async () => {
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { rounds_number: 3, ordering_sequence: ['FIDE_RATING', 'ALPHABETICAL'] });
+  const cat = await defaultCategory(c, t);
+  for (const [name, fide_rating] of [['Forte', 2400], ['Medio', 1800], ['Apagado', 1500], ['Fraco', 1200]]) {
+    await c.players.create(null, t, { name, category_uuid: cat, fide_rating });
+  }
+  const apagado = (await c.players.listFromTournament(null, t)).players.find((p) => p.name === 'Apagado');
+  assert.equal((await c.players.update(null, { ...apagado, fide_rating: '' })).ok, 1);
+  assert.equal((await c.rounds.generateRound(null, t)).ok, 1);
+  const order = (await c.players.listFromTournament(null, t)).players.sort((a, b) => a.start_number - b.start_number).map((p) => p.name);
+  assert.deepEqual(order, ['Forte', 'Medio', 'Fraco', 'Apagado']);
 });
 
 test('permite o mesmo nome em outro torneio', async () => {
@@ -350,4 +396,38 @@ test('bye pedido: limites do regulamento do torneio', async () => {
   assert.equal(r.ok, 0);
   assert.match(r.message, /2 últimas rodadas/);
   assert.equal((await c.players.update(null, { ...p, rounds_out: out([[2, 0.5], [4, 0], [5, 0]]) })).ok, 1, 'bye de 0 ponto no fim e retirada: permitidos');
+});
+
+test('todos-contra-todos já emparceirado não aceita novo jogador', async () => {
+  const event = await createEvent();
+  const t = await createTournament(c, event.uuid, { tournament_type: 'SCHURING', rounds_number: 0 });
+  const cat = await defaultCategory(c, t);
+  for (const name of ['A', 'B', 'C', 'D']) await c.players.create(null, t, { name, category_uuid: cat });
+  assert.equal((await c.rounds.generateRound(null, t)).ok, 1);
+  const r = await c.players.create(null, t, { name: 'Atrasado', category_uuid: cat });
+  assert.equal(r.ok, 0);
+  assert.match(r.message, /já foi emparceirado/);
+});
+
+test('a única categoria do torneio não pode ser apagada', async () => {
+  const [t, cat] = await newTournament();
+  const r = await c.categories.remove(null, cat);
+  assert.equal(r.ok, 0);
+  assert.match(r.message, /única categoria/);
+  const extra = await c.categories.create(null, t, { name: 'Sub-12', abbr: 'S12' });
+  assert.equal(extra.ok, 1);
+  assert.equal((await c.categories.remove(null, extra.data.uuid)).ok, 1);
+});
+
+test('banco antigo: rating gravado como texto vira "sem rating" na inicialização', async () => {
+  const { database } = require('./helpers/setup');
+  const { cleanTextRatings } = require('../db/migrations');
+  const [t, cat] = await newTournament();
+  const r = await c.players.create(null, t, { name: 'Rating Antigo', category_uuid: cat, fide_rating: 1500, nat_rating: 1400 });
+  await database.query("UPDATE players SET fide_rating = '', nat_rating = 'abc' WHERE uuid = ?", { replacements: [r.data.uuid] });
+  assert.deepEqual(await cleanTextRatings(database), ['players.fide_rating (texto -> sem rating)', 'players.nat_rating (texto -> sem rating)']);
+  const p = (await c.players.get(null, r.data.uuid)).player;
+  assert.equal(p.fide_rating, null);
+  assert.equal(p.nat_rating, null);
+  assert.deepEqual(await cleanTextRatings(database), [], 'segunda execução não muda nada');
 });

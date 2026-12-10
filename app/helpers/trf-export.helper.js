@@ -11,6 +11,13 @@
 // Resultados: 1 = 0 partida jogada; + - W.O. (com adversário e cor);
 // U bye do emparceiramento; F H Z rodada sem jogar valendo 1, ½ ou 0.
 //
+// No TRF, "+" e "U" valem 1 ponto. Quando o regulamento dá outro valor ao W.O. ou
+// ao bye, esses códigos não somariam os pontos da coluna 81 e o arquivo seria
+// recusado (ex.: pelo bbpPairings, "score does not match"). Nesses casos a rodada
+// vai como rodada sem jogar com os pontos dados: H (½) ou Z (0) para quem venceu
+// por W.O. ou recebeu o bye, e Z para quem perdeu por W.O. Para a FIDE, W.O. não
+// é partida jogada (não entra no rating), então nada se perde.
+//
 // O arquivo é texto ASCII: acentos são retirados para as colunas não
 // desalinharem em programas que leem o arquivo byte a byte.
 
@@ -68,7 +75,8 @@ function cell(pairing, place, number_by_uuid, bye_points) {
   }
   const own_points = Number((place === 'a') ? pairing.player_a_result : pairing.player_b_result) || 0;
   if (pairing.is_bye || !pairing.player_b_uuid) {
-    if (pairing.bye_type === 'PAB' && own_points === Number(bye_points)) return '0000 - U';
+    // "U" vale 1 ponto no TRF: bye de ½ ou 0 (regulamento) vai como H ou Z.
+    if (pairing.bye_type === 'PAB' && own_points === 1) return '0000 - U';
     // Dados antigos sem bye_type: bye de 1 ponto = bye do emparceiramento.
     if (!pairing.bye_type && own_points >= 1) return '0000 - U';
     return '0000 - ' + unplayedCode(own_points);
@@ -79,9 +87,14 @@ function cell(pairing, place, number_by_uuid, bye_points) {
   const opponent = number_by_uuid.get(opponent_uuid);
   if (!opponent) throw new Error('adversário fora do torneio');
   const color = (place === 'a') ? 'w' : 'b';
+  // W.O. de um lado só cuja vitória não vale 1 ponto (regulamento): "+" não
+  // representaria os pontos, então os dois ficam como rodada sem jogar.
+  if (Boolean(own_wo) !== Boolean(opp_wo)) {
+    const winner_points = Number(own_wo ? ((place === 'a') ? pairing.player_b_result : pairing.player_a_result) : own_points) || 0;
+    if (winner_points !== 1) return '0000 - ' + unplayedCode(own_points);
+  }
   let result;
-  // Os campos de W.O. dizem quem venceu, quaisquer que sejam os pontos dados
-  // pelo regulamento (forfeit_win_points pode ser 0, ½ ou 1).
+  // Os campos de W.O. dizem quem venceu (W.O. de 1 ponto: "+" e "-").
   if (own_wo) result = '-';
   else if (opp_wo) result = '+';
   else result = resultCode(own_points);

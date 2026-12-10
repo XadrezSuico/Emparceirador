@@ -72,7 +72,28 @@ async function runMigrations(database) {
       applied.push(migration.table.concat('.').concat(migration.column));
     }
   }
+  applied.push(...await cleanTextRatings(database));
   return applied;
 }
 
-module.exports = { runMigrations, MIGRATIONS };
+// Rating apagado na tela era gravado como texto vazio (''). O SQLite ordena
+// texto acima de qualquer número, e esse jogador virava o nº 1 na ordenação por
+// rating. Texto num campo de rating (INTEGER) nunca é um rating válido: vira
+// "sem rating". Idempotente; só aparece na lista se algum valor mudou.
+const RATING_COLUMNS = ['fide_rating', 'nat_rating', 'xz_rating', 'int_rating'];
+
+async function cleanTextRatings(database) {
+  const cleaned = [];
+  const columns = await database.getQueryInterface().describeTable('players');
+  for (const column of RATING_COLUMNS) {
+    if (!columns[column]) continue;
+    const [rows] = await database.query("SELECT COUNT(*) AS n FROM players WHERE typeof(".concat(column).concat(") = 'text'"));
+    if (rows && rows[0] && Number(rows[0].n) > 0) {
+      await database.query("UPDATE players SET ".concat(column).concat(" = NULL WHERE typeof(").concat(column).concat(") = 'text'"));
+      cleaned.push('players.'.concat(column).concat(' (texto -> sem rating)'));
+    }
+  }
+  return cleaned;
+}
+
+module.exports = { runMigrations, MIGRATIONS, cleanTextRatings };

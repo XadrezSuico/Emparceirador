@@ -105,10 +105,50 @@ function errorMessage(prefix, error) {
   return prefix.concat((error && error.message) ? " ".concat(error.message) : "");
 }
 
-// Nome usado para comparar duplicidade: ignora espaços extras e maiúsculas/minúsculas
-// ("João  Silva " == "joão silva"). Acentos continuam sendo diferenciados.
+// Nome usado para comparar duplicidade: ignora espaços extras, maiúsculas/minúsculas
+// e acentos ("João  Silva " == "joao silva"): o mesmo jogador digitado com e sem
+// acento não pode entrar duas vezes no torneio.
 function normalizePlayerName(name) {
-  return String(name || "").trim().replace(/\s+/g, " ").toLocaleLowerCase('pt-BR');
+  return String(name || "").normalize('NFD').replace(/[\u0300-\u036f]/g, "")
+    .trim().replace(/\s+/g, " ").toLocaleLowerCase('pt-BR');
+}
+
+// Ratings: em branco, ou número inteiro de 0 a 9999 (antes aceitava texto e
+// valores negativos). Devolve { ok: 1, values } com os números, ou { ok: 0, message }.
+const RATING_FIELDS = [
+  ['fide_rating', 'Rating FIDE'],
+  ['nat_rating', 'Rating Nacional'],
+  ['xz_rating', 'Rating XadrezSuíço'],
+  ['int_rating', 'Rating Interno'],
+];
+function validateRatings(player) {
+  let values = {};
+  for (let [field, label] of RATING_FIELDS) {
+    let raw = player[field];
+    let text = (raw === null || raw === undefined) ? '' : String(raw).trim();
+    if (text === '') { values[field] = null; continue; }
+    if (!/^\d+$/.test(text) || Number(text) > 9999) {
+      return { ok: 0, message: label.concat(" inválido (\"").concat(text).concat("\"): use um número inteiro de 0 a 9999, ou deixe em branco.") };
+    }
+    values[field] = Number(text);
+  }
+  return { ok: 1, values: values };
+}
+
+// Rating vindo de arquivo (importação/cópia): o que não for um rating válido
+// vira "sem rating", sem recusar a importação (ver cleanTextRatings em db/migrations.js).
+function importedRating(value) {
+  let text = (value === null || value === undefined) ? '' : String(value).trim();
+  return (/^\d+$/.test(text) && Number(text) <= 9999) ? Number(text) : null;
+}
+
+// Confere data de nascimento e ratings digitados na tela.
+function validatePlayerFields(player) {
+  let borndate = dateHelper.validateBorndate(player.borndate);
+  if (borndate.ok !== 1) return borndate;
+  let ratings = validateRatings(player);
+  if (ratings.ok !== 1) return ratings;
+  return { ok: 1, borndate: borndate.sql, ratings: ratings.values };
 }
 
 function cleanPlayerName(name) {
@@ -147,6 +187,8 @@ async function create(event, tournament_uuid, player){
   if (!player || !player.name || !String(player.name).trim()) {
     return { ok: 0, error: 1, message: "Informe o nome do jogador." };
   }
+  let fields = validatePlayerFields(player);
+  if (fields.ok !== 1) return { ok: 0, error: 1, message: fields.message };
   try {
       let same_name_player = await findPlayerWithSameName(tournament_uuid, player.name);
       if (same_name_player) {
@@ -161,6 +203,14 @@ async function create(event, tournament_uuid, player){
       let rounds_out = [];
       let tournament_request = await TournamentsController.get(null,tournament_uuid);
       if(tournament_request.ok === 1){
+        // No todos-contra-todos as rodadas são geradas de uma vez com os inscritos:
+        // quem entrasse depois ficava na classificação sem nenhuma partida.
+        if(tournament_request.tournament.tournament_type !== "SWISS"){
+          let paired_rounds = await Rounds.count({ where: { tournamentUuid: tournament_uuid } });
+          if (paired_rounds > 0) {
+            return { ok: 0, error: 1, message: "O torneio todos-contra-todos já foi emparceirado: não é possível incluir jogadores. Para incluir, desfaça o emparceiramento (todas as rodadas são refeitas com o novo jogador)." };
+          }
+        }
         if(tournament_request.tournament.tournament_type === "SWISS"){
           for(let i = 1; i<=tournament_request.tournament.rounds_number;i++){
             rounds_out[i] = {
@@ -193,19 +243,19 @@ async function create(event, tournament_uuid, player){
 
         start_number: (await getLastNumber(tournament_uuid)) + 1,
 
-        borndate: (player.borndate) ? dateHelper.convertToSql(player.borndate) : null,
+        borndate: fields.borndate,
 
         int_id: player.int_id,
-        int_rating: player.int_rating,
+        int_rating: fields.ratings.int_rating,
 
         xz_id: player.xz_id,
-        xz_rating: player.xz_rating,
+        xz_rating: fields.ratings.xz_rating,
 
         nat_id: player.nat_id,
-        nat_rating: player.nat_rating,
+        nat_rating: fields.ratings.nat_rating,
 
         fide_id: player.fide_id,
-        fide_rating: player.fide_rating,
+        fide_rating: fields.ratings.fide_rating,
         title: normalizeTitle(player.title),
         federation: normalizeFederation(player.federation),
         sex: normalizeSex(player.sex),
@@ -271,16 +321,16 @@ async function Import(event, tournament_uuid, player, is_import = false) {
       borndate: (player.borndate) ? dateHelper.convertToSql(player.borndate) : null,
 
       int_id: player.int_id,
-      int_rating: player.int_rating,
+      int_rating: importedRating(player.int_rating),
 
       xz_id: player.xz_id,
-      xz_rating: player.xz_rating,
+      xz_rating: importedRating(player.xz_rating),
 
       nat_id: player.nat_id,
-      nat_rating: player.nat_rating,
+      nat_rating: importedRating(player.nat_rating),
 
       fide_id: player.fide_id,
-      fide_rating: player.fide_rating,
+      fide_rating: importedRating(player.fide_rating),
       title: normalizeTitle(player.title),
       federation: normalizeFederation(player.federation),
       sex: normalizeSex(player.sex),
@@ -504,6 +554,8 @@ async function update(e,player){
   if (!player || !player.name || !String(player.name).trim()) {
     return { ok: 0, error: 1, message: "Informe o nome do jogador." };
   }
+  let fields = validatePlayerFields(player);
+  if (fields.ok !== 1) return { ok: 0, error: 1, message: fields.message };
   try {
       let current_player = await Players.findByPk(player.uuid);
       if (!current_player) {
@@ -536,19 +588,19 @@ async function update(e,player){
         city: player.city,
         club: player.club,
 
-        borndate: (player.borndate) ? dateHelper.convertToSql(player.borndate) : null,
+        borndate: fields.borndate,
 
         int_id: player.int_id,
-        int_rating: player.int_rating,
+        int_rating: fields.ratings.int_rating,
 
         xz_id: player.xz_id,
-        xz_rating: player.xz_rating,
+        xz_rating: fields.ratings.xz_rating,
 
         nat_id: player.nat_id,
-        nat_rating: player.nat_rating,
+        nat_rating: fields.ratings.nat_rating,
 
         fide_id: player.fide_id,
-        fide_rating: player.fide_rating,
+        fide_rating: fields.ratings.fide_rating,
         title: normalizeTitle(player.title),
         federation: normalizeFederation(player.federation),
         sex: normalizeSex(player.sex),

@@ -195,3 +195,16 @@ test('relatório: a coluna Mesa usa o nº inicial das mesas do torneio, como a t
   const boards = r.report.sections.find(s => s.title === 'Rodada 1').rows.map(row => row[0]);
   assert.deepEqual(boards, [11, 12, '']);
 });
+
+test('relatório: com a opção do torneio, nomes como "Sobrenome, Nome" em todas as seções', async () => {
+  const T = await playedTournament();
+  await model('tournament.model').update({ names_surname_first: true }, { where: { uuid: T } });
+  await model('player.model').update({ name: 'Ana Souza Lima' }, { where: { tournamentUuid: T, name: 'Ana' } });
+  const r = await c.standings.report(null, T, 2);
+  assert.equal(r.ok, 1, r.message);
+  for (const title of ['Classificação', 'Tabela cruzada', 'Rodada 1', 'Jogadores']) {
+    const cells = r.report.sections.find(s => s.title === title).rows.flat();
+    assert.ok(cells.includes('Lima, Ana Souza'), title);
+    assert.ok(!cells.includes('Ana Souza Lima'), title);
+  }
+});

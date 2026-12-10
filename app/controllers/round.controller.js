@@ -481,7 +481,7 @@ async function adjustPairingsSteps(tournament_uuid, round_number, action, confir
 
   let boards = (await Pairings.findAll({ where: { roundUuid: round_uuid }, order: [["number", "ASC"]] }))
     .map(p => p.get({ plain: true }));
-  let applied = manualPairing.applyAction(boards, action, names);
+  let applied = manualPairing.applyAction(boards, action, names, tournament.table_start_number);
   if (applied.ok !== 1) return { ok: 0, error: 1, message: applied.message };
 
   let history = new Map(players_request.players.map(p => [p.uuid, []]));
@@ -493,7 +493,7 @@ async function adjustPairingsSteps(tournament_uuid, round_number, action, confir
     history = unplayedRounds.buildHistory(pairings_request.pairings, players_request.players.map(p => p.uuid), round_number - 1);
   }
   let color_exempt = manualPairing.colorExemptUuids(history, round_number, tournament.rounds_number, tournament.fide_color_exception === true);
-  let warnings = manualPairing.warnings(applied.changed, history, names, color_exempt);
+  let warnings = manualPairing.warnings(applied.changed, history, names, color_exempt, tournament.table_start_number);
   if (warnings.length > 0 && !confirm) {
     return { ok: 0, error: 0, needs_confirmation: 1, warnings: warnings };
   }

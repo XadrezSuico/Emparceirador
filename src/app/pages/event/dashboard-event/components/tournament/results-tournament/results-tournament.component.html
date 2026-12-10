@@ -37,7 +37,7 @@
         @if (category_index_selected > 0) {
           <td>{{standing.category_place}}</td>
         }
-        <td>{{standing.player.name}}</td>
+        <td>{{standing.player.name | playerName: internal_tournament}}</td>
         <td>{{(standing.category) ? standing.category.name : "-"}}</td>
         <td>{{(standing.player.city) ? standing.player.city.name : "-"}}</td>
         <td>{{(standing.player.club) ? standing.player.club.name : "-"}}</td>

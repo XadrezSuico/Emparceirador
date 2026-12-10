@@ -198,3 +198,45 @@ test('etapa 3: todos-contra-todos em turno e returno', async () => {
     await app.close();
   }
 });
+
+test('nomes como "Sobrenome, Nome" (opção do torneio)', async () => {
+  test.setTimeout(300000);
+  const { app, win, dir, errors } = await openApp();
+  try {
+    await mockDialogs(app, dir);
+    await createEvent(win, 'Festival Nomes');
+    await win.fill('#name', 'Aberto Nomes');
+    await win.fill('#rounds_number', '3');
+    await win.getByRole('button', { name: 'Salvar' }).click();
+    expect(await confirmSwal(win)).toContain('Torneio criado com sucesso');
+    await win.getByText('Aberto Nomes').first().click();
+
+    await win.getByRole('tab', { name: 'Editar' }).click();
+    await win.locator('#names_surname_first').check();
+    await saveEdit(win);
+
+    await addPlayers(win, [['William Nascimento Oliveira', '2000'], ['William Nascimento', '1900'], ['José Almeida Filho', '1800'], ['Oliveira, Ana', '1700']]);
+    // Lista de jogadores: nomes no formato pedido; o cadastrado não muda.
+    await expect(win.locator('table').getByText('Oliveira, William Nascimento')).toBeVisible();
+
+    await win.getByRole('tab', { name: 'Emparceiramentos' }).click();
+    await win.getByRole('button', { name: 'Emparceirar Rodada' }).click();
+    await confirmSwal(win);
+    const pairings_table = win.getByLabel('Emparceiramentos').locator('tbody');
+    const text = await pairings_table.innerText();
+    for (const name of ['Oliveira, William Nascimento', 'Nascimento, William', 'Almeida Filho, José', 'Oliveira, Ana']) expect(text).toContain(name);
+    expect(text).not.toContain('William Nascimento Oliveira');
+    await win.screenshot({ path: PATH.join(SHOTS, 'nomes-sobrenome-primeiro.png') });
+
+    // Desligando a opção, volta ao nome como foi digitado.
+    await win.getByRole('tab', { name: 'Editar' }).click();
+    await win.locator('#names_surname_first').uncheck();
+    await saveEdit(win);
+    await win.getByRole('tab', { name: 'Emparceiramentos' }).click();
+    await expect(pairings_table).toContainText('William Nascimento Oliveira');
+
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});

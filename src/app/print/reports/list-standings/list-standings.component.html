@@ -43,7 +43,7 @@
               @if (!(category_uuid  === 'ALL')) {
                 <td>{{standing.category_place}}</td>
               }
-              <td>{{standing.player.name}}</td>
+              <td>{{standing.player.name | playerName: tournament}}</td>
               @if (category_uuid  === 'ALL') {
                 <td>{{(standing.category) ? standing.category.name : "-"}}</td>
               }

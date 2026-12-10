@@ -8,6 +8,7 @@
 const crosstableHelper = require('./crosstable.helper');
 const tiebreakHelper = require('./tiebreak.helper');
 const unplayedRounds = require('./unplayed-rounds.helper');
+const nameHelper = require('./name.helper');
 const { buildXlsx, xmlEscape } = require('./xlsx-writer.helper');
 
 const HALF = '½';
@@ -43,7 +44,7 @@ function boardResult(p) {
   return side(p.player_a_result, p.player_a_wo, p.player_b_wo) + ' - ' + side(p.player_b_result, p.player_b_wo, p.player_a_wo);
 }
 
-function standingsSection(tournament, standings) {
+function standingsSection(tournament, standings, nm) {
   const names = new Map(tiebreakHelper.tiebreaks().map(t => [t.id, t.name]));
   const tiebreak_ids = (standings[0] && standings[0].tiebreaks || []).map(t => t.id);
   const has_categories = (tournament.categories || []).length > 1;
@@ -52,7 +53,7 @@ function standingsSection(tournament, standings) {
     .concat(['Cidade', 'Clube', 'Pts'])
     .concat(tiebreak_ids.map((_, i) => 'Des' + (i + 1)));
   const rows = standings.map(s => [
-    s.place, s.player.start_number, s.player.name, s.player.title || '', s.player.federation || '',
+    s.place, s.player.start_number, nm(s.player.name), s.player.title || '', s.player.federation || '',
     ratingOrEmpty(crosstableHelper.playerRating(s.player)),
   ].concat(has_categories ? [nameOf(s.category), s.category_place] : [])
     .concat([nameOf(s.player.city), nameOf(s.player.club), Number(s.points)])
@@ -64,7 +65,7 @@ function standingsSection(tournament, standings) {
   return { id: 'classificacao', title: 'Classificação', columns, rows, notes, widths: [6, 5, 34, 5, 5, 7].concat(has_categories ? [14, 8] : []).concat([16, 16, 6]) };
 }
 
-function crosstableSection(tournament, standings, pairings, round_count) {
+function crosstableSection(tournament, standings, pairings, round_count, nm) {
   const table = crosstableHelper.build({ tournament_type: tournament.tournament_type, standings, pairings, round_count });
   const notes = [];
   let columns;
@@ -73,12 +74,12 @@ function crosstableSection(tournament, standings, pairings, round_count) {
   if (table.type === 'SCHURING') {
     widths = [5, 30, 7];
     columns = ['#', 'Nome', 'Rating'].concat(table.columns.map(String)).concat(['Pts', 'Pos.']);
-    rows = table.rows.map(r => [r.rank, r.name, ratingOrEmpty(r.rating)].concat(r.cells.map(c => c.text)).concat([r.points, r.place]));
+    rows = table.rows.map(r => [r.rank, nm(r.name), ratingOrEmpty(r.rating)].concat(r.cells.map(c => c.text)).concat([r.points, r.place]));
     notes.push('# = número da linha. Em cada casa, o resultado do jogador da linha contra o da coluna (no turno e returno, os dois resultados).');
   } else {
     widths = [5, 5, 30, 7];
     columns = ['#', 'Nº', 'Nome', 'Rating'].concat(table.columns.map(r => 'R' + r)).concat(['Pts', 'Pos.']);
-    rows = table.rows.map(r => [r.rank, r.start_number, r.name, ratingOrEmpty(r.rating)]
+    rows = table.rows.map(r => [r.rank, r.start_number, nm(r.name), ratingOrEmpty(r.rating)]
       .concat(r.cells.map(c => [c.text + (c.color || ''), c.result || ''].filter(Boolean).join(' ')))
       .concat([r.points, r.place]));
     notes.push('# = número da linha. Em cada rodada: # do adversário, cor (b = Brancas, p = Pretas) e resultado (+ / - = W.O.). "bye" = bye do emparceiramento; "—" = não jogou.');
@@ -88,7 +89,7 @@ function crosstableSection(tournament, standings, pairings, round_count) {
 
 // table_start_number: nº da primeira mesa do torneio (mesmo deslocamento da tela
 // de emparceiramentos, PairingDTO.convertToExport).
-function roundSections(players, pairings, round_count, table_start_number) {
+function roundSections(players, pairings, round_count, table_start_number, nm) {
   const by_uuid = new Map(players.map(p => [p.uuid, p]));
   const by_round = new Map();
   for (const p of pairings) {
@@ -108,9 +109,9 @@ function roundSections(players, pairings, round_count, table_start_number) {
       const b = p.player_b_uuid ? (by_uuid.get(p.player_b_uuid) || {}) : null;
       return [
         p.player_b_uuid ? ((Number(p.number) || 0) + table_start_number - 1 || '') : '',
-        a.start_number, a.name || '', before(p.player_a_uuid),
+        a.start_number, nm(a.name), before(p.player_a_uuid),
         boardResult(p),
-        b ? b.start_number : '', b ? (b.name || '') : '', b ? before(p.player_b_uuid) : '',
+        b ? b.start_number : '', b ? nm(b.name) : '', b ? before(p.player_b_uuid) : '',
       ];
     });
     for (const p of boards) {
@@ -129,12 +130,12 @@ function roundSections(players, pairings, round_count, table_start_number) {
   return sections;
 }
 
-function prizesSection(prizes) {
+function prizesSection(prizes, nm) {
   if (!prizes) return null;
   const rows = [];
   const add = (group, entries) => {
     for (const w of entries) {
-      rows.push([group, w.prize + 'º', w.place + (w.tied ? ' (empate)' : ''), w.player.start_number, w.player.name, w.points, nameOf(w.category)]);
+      rows.push([group, w.prize + 'º', w.place + (w.tied ? ' (empate)' : ''), w.player.start_number, nm(w.player.name), w.points, nameOf(w.category)]);
     }
   };
   add('Geral', prizes.general || []);
@@ -145,14 +146,14 @@ function prizesSection(prizes) {
   return { id: 'premiacao', title: 'Premiação', columns: ['Premiação', 'Prêmio', 'Pos.', 'Nº', 'Nome', 'Pts', 'Categoria'], rows, notes, widths: [16, 7, 12, 5, 30, 6, 14] };
 }
 
-function playersSection(players) {
+function playersSection(players, nm) {
   const sorted = [...players].sort((a, b) => (Number(a.start_number) || Infinity) - (Number(b.start_number) || Infinity) || String(a.name).localeCompare(String(b.name)));
   return {
     id: 'jogadores',
     title: 'Jogadores',
     columns: ['Nº', 'Nome', 'Tít.', 'Fed.', 'ID FIDE', 'Rating FIDE', 'Rating nacional', 'Nascimento', 'Sexo', 'Categoria', 'Cidade', 'Clube'],
     rows: sorted.map(p => [
-      p.start_number, p.name, p.title || '', p.federation || '', p.fide_id || '', ratingOrEmpty(p.fide_rating), ratingOrEmpty(p.nat_rating),
+      p.start_number, nm(p.name), p.title || '', p.federation || '', p.fide_id || '', ratingOrEmpty(p.fide_rating), ratingOrEmpty(p.nat_rating),
       p.borndate || '', p.sex || '', nameOf(p.category), nameOf(p.city), nameOf(p.club),
     ]),
     notes: [],
@@ -170,12 +171,14 @@ function playersSection(players) {
 // Schüring, a última gerada): define se é a classificação final.
 function build({ event, tournament, standings, players, pairings, round_count, prizes, last_round }) {
   const is_final = Number(round_count) >= Number(last_round);
+  // Nomes como "Sobrenome, Nome" se o torneio pede (helpers/name.helper.js).
+  const nm = (name) => nameHelper.displayName(name, tournament);
   const sections = [
-    standingsSection(tournament, standings),
-    crosstableSection(tournament, standings, pairings, round_count),
-    prizesSection(prizes),
-    ...roundSections(players, pairings, round_count, Number(tournament.table_start_number) || 1),
-    playersSection(players),
+    standingsSection(tournament, standings, nm),
+    crosstableSection(tournament, standings, pairings, round_count, nm),
+    prizesSection(prizes, nm),
+    ...roundSections(players, pairings, round_count, Number(tournament.table_start_number) || 1, nm),
+    playersSection(players, nm),
   ].filter(Boolean);
   const subtitle = is_final ? 'Classificação final' : 'Até a rodada ' + round_count;
   return {

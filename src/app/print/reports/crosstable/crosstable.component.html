@@ -31,7 +31,7 @@
             <td><strong>{{row.rank}}</strong></td>
             <td>{{row.place}}</td>
             <td>{{row.start_number}}</td>
-            <td class="name">{{row.name}}</td>
+            <td class="name">{{row.name | playerName: tournament}}</td>
             <td>{{row.title}}</td>
             <td>{{row.federation}}</td>
             <td>{{row.rating || ''}}</td>

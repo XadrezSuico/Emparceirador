@@ -206,6 +206,8 @@ test('aviso de cor: 3ª vez seguida de Brancas; líder dispensado na última rod
   assert.equal(list.length, 1);
   assert.match(list[0], /^Mesa 4: Xavier jogaria de Brancas pela 3ª vez seguida/);
   assert.deepEqual(manual.warnings(board, history, names, new Set(['X'])), []);
+  // Torneio com as mesas começando na 11: a mesa 4 é a 14 na tela.
+  assert.match(manual.warnings(board, history, names, new Set(), 11)[0], /^Mesa 14: /);
   // Na última rodada (3 de 3), com a exceção ligada, quem tem mais de 50% é dispensado.
   assert.ok(manual.colorExemptUuids(history, 3, 3, true).has('X'));
   assert.equal(manual.colorExemptUuids(history, 3, 3, false).size, 0);

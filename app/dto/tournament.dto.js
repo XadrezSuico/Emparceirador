@@ -55,6 +55,7 @@ module.exports.convertToExport = async (tournament) => {
     acceleration_ga_size: nonNegativeInt(tournament.acceleration_ga_size),
     acceleration_rounds: nonNegativeInt(tournament.acceleration_rounds),
     double_round_robin: tournament.double_round_robin === true,
+    names_surname_first: tournament.names_surname_first === true,
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     event: (tournament.event) ? await EventDTO.convertToExport(tournament.event) : null,
     event_uuid: tournament.eventUuid,
@@ -95,6 +96,7 @@ module.exports.convertToFile = async (tournament) => {
     acceleration_ga_size: nonNegativeInt(tournament.acceleration_ga_size),
     acceleration_rounds: nonNegativeInt(tournament.acceleration_rounds),
     double_round_robin: tournament.double_round_robin === true,
+    names_surname_first: tournament.names_surname_first === true,
     categories: (tournament.categories) ? await CategoryDTO.convertToExportList(tournament.categories) : [],
     rounds: (tournament.rounds) ? await RoundDTO.convertToExportList(tournament.rounds) : [],
   }

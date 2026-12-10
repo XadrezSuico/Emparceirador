@@ -270,7 +270,7 @@
           @for (player of players; track player) {
             <tr>
               <td>{{player.start_number}}</td>
-              <td>{{player.name}}</td>
+              <td>{{player.name | playerName: tournament}}</td>
               <td>{{player.borndate}}</td>
               @if (player.category) {
                 <td>{{player.category.name}}</td>

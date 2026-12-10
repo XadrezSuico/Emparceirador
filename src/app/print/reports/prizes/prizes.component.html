@@ -52,7 +52,7 @@
         <tr>
           <td>{{w.prize}}º</td>
           <td>{{w.place}}{{w.tied ? '*' : ''}}</td>
-          <td class="name">{{w.player.name}}</td>
+          <td class="name">{{w.player.name | playerName: tournament}}</td>
           <td>{{w.player.title}}</td>
           <td>{{w.player.fide_rating || w.player.nat_rating || ''}}</td>
           @if (showCategory) {

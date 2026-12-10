@@ -46,6 +46,8 @@ const MIGRATIONS = [
   { table: 'tournaments', column: 'acceleration_ga_size', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
   { table: 'tournaments', column: 'acceleration_rounds', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
   { table: 'tournaments', column: 'double_round_robin', definition: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false } },
+  // Mostrar os nomes como "Sobrenome, Nome" (helpers/name.helper.js).
+  { table: 'tournaments', column: 'names_surname_first', definition: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false } },
   { table: 'categories', column: 'prizes', definition: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 } },
   { table: 'players', column: 'title', definition: { type: Sequelize.STRING, allowNull: true } },
   { table: 'players', column: 'federation', definition: { type: Sequelize.STRING, allowNull: true } },

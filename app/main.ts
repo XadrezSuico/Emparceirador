@@ -150,6 +150,27 @@ function createShowPdfWindow(): BrowserWindow {
   });
 }
 
+
+// Os relatórios buscam os dados por IPC depois de a página carregar; o tempo
+// depende do tamanho do torneio. Espera o conteúdo parar de mudar (3 leituras
+// iguais seguidas, a cada 200 ms, depois de pelo menos 500 ms), até 15 s.
+async function waitForStableContent(win: BrowserWindow): Promise<void> {
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  await sleep(500);
+  let last = -1;
+  let stable = 0;
+  for (let elapsed = 500; elapsed < 15000 && stable < 3; elapsed += 200) {
+    let size = -1;
+    try {
+      size = await win.webContents.executeJavaScript('document.body ? document.body.innerHTML.length : 0', true);
+    } catch {
+      return;
+    }
+    stable = (size === last && size > 0) ? stable + 1 : 0;
+    last = size;
+    if (stable < 3) await sleep(200);
+  }
+}
 async function generateAndOpenPdf(angular_path){
   const pdf_url_angular = appUrl("?elec_route=".concat(angular_path));
 
@@ -165,7 +186,7 @@ async function generateAndOpenPdf(angular_path){
   // Antes a janela abria num tempo fixo (1,5 s), às vezes antes de o arquivo
   // terminar de ser gravado, e o caminho do Windows ("C:...") virava um
   // endereço inválido.
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  await waitForStableContent(pdf_window);
   const pdfPath = path.join(app.getPath('userData'), '__temp_reports', 'report.pdf');
   try {
     const data = await pdf_window.webContents.printToPDF(options);

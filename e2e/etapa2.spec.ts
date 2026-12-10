@@ -177,7 +177,8 @@ test('etapa 2: cadastro FIDE, lista de rating, premiação, tabela cruzada e TRF
     expect(lines).toContain('032 BRA');
     expect(lines).toContain('102 Arbitro Teste');
     expect(lines).toContain('062 5');
-    const bruno = lines.find(l => l.includes('Bruno Lima'));
+    // A FIDE pede "Sobrenome, Nome" no TRF.
+    const bruno = lines.find(l => l.includes('Lima, Bruno'));
     expect(bruno.slice(9, 13)).toBe('m FM');
     expect(bruno.slice(48, 52)).toBe('1850');
     expect(bruno.slice(57, 68).trim()).toBe('2100099');

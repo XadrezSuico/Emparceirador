@@ -98,6 +98,7 @@ async function create(event, event_uuid, tournament, is_import = false){
         prize_policy: TournamentDTO.prizePolicy(tournament.prize_policy),
         acceleration: TournamentDTO.acceleration(tournament.acceleration),
         double_round_robin: tournament.double_round_robin === true,
+        names_surname_first: tournament.names_surname_first === true,
       })
 
       // A categoria é obrigatória para o jogador: todo torneio nasce com "Absoluto".
@@ -137,6 +138,7 @@ async function Import(event, event_uuid, tournament, is_import = false) {
       acceleration_ga_size: TournamentDTO.nonNegativeInt(tournament.acceleration_ga_size),
       acceleration_rounds: TournamentDTO.nonNegativeInt(tournament.acceleration_rounds),
       double_round_robin: tournament.double_round_robin === true,
+      names_surname_first: tournament.names_surname_first === true,
     })
 
 
@@ -272,6 +274,7 @@ async function updateSteps(uuid, tournament){
     prize_policy: TournamentDTO.prizePolicy(tournament.prize_policy),
     acceleration: TournamentDTO.acceleration(pairing_setup.acceleration),
     double_round_robin: pairing_setup.double_round_robin === true,
+    names_surname_first: tournament.names_surname_first === true,
   },{
     where:{
       uuid:uuid

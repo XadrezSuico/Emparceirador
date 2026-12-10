@@ -34,7 +34,13 @@ function locate(boards, uuid) {
 }
 
 // Devolve { ok: 1, changed: [mesas alteradas] } ou { ok: 0, message }.
-function applyAction(boards, action, names = new Map()) {
+// Nº da mesa como o árbitro vê na tela (com o nº inicial das mesas do torneio,
+// como PairingDTO.convertToExport).
+function boardLabel(board, table_start_number = 1) {
+  return String((Number(board.number) || 0) + (Number(table_start_number) || 1) - 1);
+}
+
+function applyAction(boards, action, names = new Map(), table_start_number = 1) {
   const name = (uuid) => names.get(uuid) || 'O jogador';
   action = action || {};
 
@@ -61,7 +67,7 @@ function applyAction(boards, action, names = new Map()) {
         return { ok: 0, message: name(uuid).concat(' está ausente nesta rodada e não pode ser trocado. Para mudar isso, desfaça a rodada.') };
       }
       if (!at.board.is_bye && at.board.have_result) {
-        return { ok: 0, message: 'A mesa '.concat(String(at.board.number)).concat(' já tem resultado. Apague o resultado (botão "Vazio") antes de trocar os jogadores.') };
+        return { ok: 0, message: 'A mesa '.concat(boardLabel(at.board, table_start_number)).concat(' já tem resultado. Apague o resultado (botão "Vazio") antes de trocar os jogadores.') };
       }
     }
     const board_x = { ...at_x.board }, board_y = { ...at_y.board };
@@ -101,11 +107,11 @@ function colorExemptUuids(history, round_number, rounds_number, enabled) {
 }
 
 // Regras do suíço que as mesas alteradas quebram, em texto para o árbitro.
-function warnings(changed, history, names = new Map(), color_exempt = new Set()) {
+function warnings(changed, history, names = new Map(), color_exempt = new Set(), table_start_number = 1) {
   const name = (uuid) => names.get(uuid) || 'jogador';
   const list = [];
   for (const board of changed) {
-    const prefix = (board.is_bye) ? 'Bye: ' : 'Mesa '.concat(String(board.number)).concat(': ');
+    const prefix = (board.is_bye) ? 'Bye: ' : 'Mesa '.concat(boardLabel(board, table_start_number)).concat(': ');
     if (board.is_bye) {
       if (board.bye_type === 'PAB' && playerRules(history, board.player_a_uuid).receivedBye) {
         list.push(prefix.concat(name(board.player_a_uuid)).concat(' já recebeu bye (ou vitória sem jogar) antes; pelas regras, ninguém recebe o bye duas vezes.'));

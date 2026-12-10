@@ -26,7 +26,7 @@ test('migração adiciona as colunas novas em banco antigo, com os padrões', as
     'tournaments.requested_bye_points', 'tournaments.requested_bye_max', 'tournaments.requested_bye_last_rounds',
     'tournaments.general_prizes', 'tournaments.prize_policy',
     'tournaments.acceleration', 'tournaments.acceleration_ga_size', 'tournaments.acceleration_rounds',
-    'tournaments.double_round_robin', 'categories.prizes',
+    'tournaments.double_round_robin', 'tournaments.names_surname_first', 'categories.prizes',
     'players.title', 'players.federation', 'players.sex', 'pairings.bye_type']);
   const [legacy_bye] = await legacy.query("SELECT requested_bye_points FROM tournaments WHERE uuid = 't1'");
   assert.equal(legacy_bye[0].requested_bye_points, 0, 'torneios antigos: bye pedido sugere 0 ponto, como antes');

@@ -120,6 +120,13 @@ const Tournaments = database.define('tournaments', {
     type: Sequelize.BOOLEAN,
     defaultValue: false,
     allowNull: false
+  },
+  // Mostrar os nomes como "Sobrenome, Nome" (helpers/name.helper.js); o nome
+  // cadastrado não muda.
+  names_surname_first: {
+    type: Sequelize.BOOLEAN,
+    defaultValue: false,
+    allowNull: false
   }
 })
 

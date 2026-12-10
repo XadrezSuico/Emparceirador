@@ -111,7 +111,8 @@ export class DashboardTournamentComponent implements OnInit {
     general_prizes: 0,
     prize_policy: "ONE_PRIZE",
     acceleration: "NONE",
-    double_round_robin: false
+    double_round_robin: false,
+    names_surname_first: false
   };
 
   last_round_number:number = 0;
@@ -240,7 +241,8 @@ export class DashboardTournamentComponent implements OnInit {
           general_prizes: 0,
           prize_policy: "ONE_PRIZE",
           acceleration: "NONE",
-          double_round_robin: false
+          double_round_robin: false,
+          names_surname_first: false
         };
 
         Swal.fire({

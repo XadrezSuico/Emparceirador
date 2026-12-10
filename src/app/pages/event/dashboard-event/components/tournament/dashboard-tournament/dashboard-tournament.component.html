@@ -154,6 +154,18 @@
                     <input type="text" name="table_start_number" id="table_start_number" class="form-control"
                       [(ngModel)]="tournament_edit.table_start_number" />
                     </div>
+                  <div class="form-group">
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" name="names_surname_first" id="names_surname_first"
+                        [(ngModel)]="tournament_edit.names_surname_first" />
+                      <label class="form-check-label" for="names_surname_first">Mostrar os nomes como "Sobrenome, Nome"</label>
+                    </div>
+                    <small class="form-text text-muted">
+                      Ex.: "William Nascimento Oliveira" aparece como "Oliveira, William Nascimento" no emparceiramento,
+                      na classificação, nos relatórios e na exportação. O nome cadastrado não muda; nome digitado com vírgula
+                      fica como está. O arquivo TRF da FIDE sempre usa "Sobrenome, Nome".
+                    </small>
+                  </div>
                     <div class="form-group">
                       <label for="forfeit_win_points">Pontos da vitória por W.O.:</label>
                       <select name="forfeit_win_points" id="forfeit_win_points" class="form-select"

@@ -27,7 +27,7 @@ test('linha de jogador nas colunas do TRF16, sem acentos', () => {
   assert.ok(lines.includes('122 Rapid'));
   const a = lines.find((l) => l.startsWith('001    1'));
   assert.equal(col(a, 10, 13), 'm FM');
-  assert.equal(col(a, 15, 47).trimEnd(), 'Joao Avila');
+  assert.equal(col(a, 15, 47).trimEnd(), 'Avila, Joao', 'nome no formato da FIDE: Sobrenome, Nome');
   assert.equal(col(a, 49, 52), '2105');
   assert.equal(col(a, 54, 56), 'BRA');
   assert.equal(col(a, 58, 68), '    2100000');

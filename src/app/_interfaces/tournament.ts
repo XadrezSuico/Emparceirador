@@ -31,6 +31,7 @@ export interface Tournament{
   acceleration_rounds?:number;
   // Todos-contra-todos em turno e returno.
   double_round_robin?:boolean;
+  names_surname_first?:boolean;
 
   event_uuid?:string;
 

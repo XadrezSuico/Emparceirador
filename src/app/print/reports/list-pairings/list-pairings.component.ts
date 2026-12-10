@@ -67,19 +67,18 @@ export class ListPairingsComponent implements OnInit {
       if(pairing.is_bye){
         return "".concat(String(pairing.player_a_result)).concat("");
       }
-      if(pairing.player_a_result || pairing.player_b_result){
-        if(pairing.player_a_result && pairing.player_b_wo){
-          return "+ | -";
-        }
-        if(pairing.player_b_result && pairing.player_a_wo){
-          return "- | +";
-        }
-        return "".concat(String(pairing.player_a_result)).concat(" | ").concat(String(pairing.player_b_result));
-      }else if(pairing.player_a_wo && pairing.player_b_wo){
-        return "- | -"
-      }else{
-        return "".concat(String(pairing.player_a_result)).concat(" | ").concat(String(pairing.player_b_result));
+      // W.O. pela marcação, não pelos pontos: a vitória por W.O. pode valer 0
+      // (forfeit_win_points) e mesmo assim é "+ | -".
+      if(pairing.player_a_wo && pairing.player_b_wo){
+        return "- | -";
       }
+      if(pairing.player_b_wo){
+        return "+ | -";
+      }
+      if(pairing.player_a_wo){
+        return "- | +";
+      }
+      return "".concat(String(pairing.player_a_result)).concat(" | ").concat(String(pairing.player_b_result));
     }
     return "|";
   }

@@ -15,6 +15,8 @@
 // desalinharem em programas que leem o arquivo byte a byte.
 
 // Ritmo do evento (códigos do cadastro) no campo 122.
+const nameHelper = require('./name.helper');
+
 const TIME_CONTROLS = { STD: 'Standard', RPD: 'Rapid', BTZ: 'Blitz' };
 
 const TITLE_CODES = { GM: 'GM', IM: 'IM', FM: 'FM', CM: 'CM', WGM: 'WGM', WIM: 'WIM', WFM: 'WFM', WCM: 'WCM' };
@@ -133,7 +135,8 @@ function build({ tournament, standings, pairings, round_count, options = {} }) {
     let line = '001 ' + String(p.start_number).padStart(4);
     const sex = (p.sex === 'F') ? 'w' : (p.sex === 'M' ? 'm' : ' ');
     line = put(line, 10, sex + (TITLE_CODES[p.title] || '').padStart(3));
-    line = put(line, 15, ascii(p.name).padEnd(33).slice(0, 33));
+    // A FIDE pede "Sobrenome, Nome" (helpers/name.helper.js).
+    line = put(line, 15, ascii(nameHelper.surnameFirst(p.name)).padEnd(33).slice(0, 33));
     if (Number(p.fide_rating) > 0) line = put(line, 49, String(p.fide_rating).padStart(4));
     if (p.federation) line = put(line, 54, ascii(p.federation).toUpperCase().slice(0, 3));
     if (Number(p.fide_id) > 0) line = put(line, 58, String(Number(p.fide_id)).padStart(11));

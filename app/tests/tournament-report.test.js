@@ -1,7 +1,7 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('zlib');
-const { bootstrap, createEvent, createTournament, defaultCategory } = require('./helpers/setup');
+const { bootstrap, createEvent, createTournament, defaultCategory, model } = require('./helpers/setup');
 const xlsx = require('../helpers/xlsx-writer.helper');
 const tournamentReport = require('../helpers/tournament-report.helper');
 
@@ -181,4 +181,17 @@ test('relatório: rodada intermediária e rodada inexistente', async () => {
   assert.equal(r1.report.subtitle, 'Até a rodada 1');
   assert.deepEqual(r1.report.sections.filter(s => s.title.startsWith('Rodada')).map(s => s.title), ['Rodada 1']);
   assert.equal((await c.standings.report(null, T, 9)).ok, 0);
+});
+
+test('relatório: a coluna Mesa usa o nº inicial das mesas do torneio, como a tela de emparceiramentos', async () => {
+  const T = await playedTournament();
+  await model('tournament.model').update({ table_start_number: 11 }, { where: { uuid: T } });
+  const round = await c.rounds.getByNumber(null, T, 1);
+  const screen = (await c.pairings.listFromRound(null, round.round.uuid)).pairings
+    .filter(p => p.player_b_uuid).map(p => p.number).sort((a, b) => a - b);
+  assert.deepEqual(screen, [11, 12]);
+  const r = await c.standings.report(null, T, 2);
+  assert.equal(r.ok, 1, r.message);
+  const boards = r.report.sections.find(s => s.title === 'Rodada 1').rows.map(row => row[0]);
+  assert.deepEqual(boards, [11, 12, '']);
 });

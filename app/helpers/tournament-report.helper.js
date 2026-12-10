@@ -86,7 +86,9 @@ function crosstableSection(tournament, standings, pairings, round_count) {
   return { id: 'tabela-cruzada', title: 'Tabela cruzada', columns, rows, notes, widths };
 }
 
-function roundSections(players, pairings, round_count) {
+// table_start_number: nº da primeira mesa do torneio (mesmo deslocamento da tela
+// de emparceiramentos, PairingDTO.convertToExport).
+function roundSections(players, pairings, round_count, table_start_number) {
   const by_uuid = new Map(players.map(p => [p.uuid, p]));
   const by_round = new Map();
   for (const p of pairings) {
@@ -105,7 +107,7 @@ function roundSections(players, pairings, round_count) {
       const a = by_uuid.get(p.player_a_uuid) || {};
       const b = p.player_b_uuid ? (by_uuid.get(p.player_b_uuid) || {}) : null;
       return [
-        p.player_b_uuid ? (Number(p.number) || '') : '',
+        p.player_b_uuid ? ((Number(p.number) || 0) + table_start_number - 1 || '') : '',
         a.start_number, a.name || '', before(p.player_a_uuid),
         boardResult(p),
         b ? b.start_number : '', b ? (b.name || '') : '', b ? before(p.player_b_uuid) : '',
@@ -172,7 +174,7 @@ function build({ event, tournament, standings, players, pairings, round_count, p
     standingsSection(tournament, standings),
     crosstableSection(tournament, standings, pairings, round_count),
     prizesSection(prizes),
-    ...roundSections(players, pairings, round_count),
+    ...roundSections(players, pairings, round_count, Number(tournament.table_start_number) || 1),
     playersSection(players),
   ].filter(Boolean);
   const subtitle = is_final ? 'Classificação final' : 'Até a rodada ' + round_count;

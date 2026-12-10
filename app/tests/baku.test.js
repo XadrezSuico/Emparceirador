@@ -233,3 +233,40 @@ test('Schüring em turno e returno: 5 jogadores, 10 rodadas, cada par joga duas 
     assert.notEqual(whites[0], whites[1]);
   }
 });
+
+// GA ímpar na 1ª rodada (alguém do GA ausente): o último do GA desce e, pela
+// regra holandesa, enfrenta o primeiro do GB. Os dois motores devem concordar.
+test('1ª rodada com ausente (Baku com GA ímpar e sem aceleração): o emparceiramento próprio dá as mesmas mesas e cores que o bbpPairings', { skip }, async () => {
+  const boardsWith = async (engine, absent_number, acceleration) => {
+    bbp.setEnabled(engine === 'bbpPairings');
+    try {
+      const T = await createTournament(c, event.uuid, { rounds_number: 7, acceleration });
+      await createPlayers(T, 20);
+      const players = (await c.players.listFromTournament(null, T)).players;
+      const absent = players.find(p => Number(p.start_number) === absent_number);
+      assert.equal((await c.players.update(null, { ...absent, rounds_out: { 1: { status: false, points: 0 } } })).ok, 1);
+      const g1 = await c.rounds.generateRound(null, T);
+      assert.equal(g1.ok, 1, g1.message);
+      const numbers = await startNumbers(T);
+      return (await roundPairings(g1.data.uuid)).filter(p => p.player_b_uuid)
+        .map(p => numbers.get(p.player_a_uuid) + '-' + numbers.get(p.player_b_uuid))
+        .sort();
+    } finally {
+      bbp.setEnabled(true);
+    }
+  };
+  for (const acceleration of ['BAKU', 'NONE']) {
+    for (const absent_number of [3, 10, 15]) {
+      assert.deepEqual(await boardsWith('emparceiramento próprio', absent_number, acceleration), await boardsWith('bbpPairings', absent_number, acceleration), acceleration + ', ausente: nº ' + absent_number);
+    }
+  }
+});
+
+test('Baku: a última rodada nunca é acelerada, mesmo se o número de rodadas cair depois da 1ª', () => {
+  const t = { tournament_type: 'SWISS', acceleration: 'BAKU', acceleration_ga_size: 2, acceleration_rounds: 9, rounds_number: 4 };
+  const players = [{ uuid: 'a', start_number: 1 }, { uuid: 'b', start_number: 3 }];
+  // Plano de 9 rodadas: 1, 1, 1, ½, ½; com o torneio reduzido a 4, a 4ª (última) fica sem.
+  assert.deepEqual(baku.accelerationTable(t, players, 4).get('a'), [1, 1, 1, 0]);
+  assert.equal(baku.accelerationTable(t, players, 4).has('b'), false);
+  assert.equal(baku.playerVirtualPoints({ ...t, rounds_number: 9 }, players[0], 4), 0.5);
+});

@@ -54,8 +54,13 @@ function inGroupA(player, ga_size) {
 
 // Pontos virtuais do jogador na rodada (0 se o torneio não é acelerado ou o
 // jogador não está no GA). Único ponto de entrada para os emparceiradores.
+// A última rodada nunca é acelerada: se o árbitro reduzir o número de rodadas
+// depois da 1ª, o plano gravado poderia alcançá-la, e nela os líderes
+// ("topscorers") são definidos pelos pontos reais.
 function playerVirtualPoints(tournament, player, round) {
   if (!isBaku(tournament) || !inGroupA(player, tournament.acceleration_ga_size)) return 0;
+  const last_round = Number(tournament.rounds_number) || 0;
+  if (last_round > 0 && round >= last_round) return 0;
   return virtualPoints(round, scheduleRounds(tournament));
 }
 

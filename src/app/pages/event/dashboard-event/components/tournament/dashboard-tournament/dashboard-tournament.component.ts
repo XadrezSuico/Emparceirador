@@ -285,8 +285,11 @@ export class DashboardTournamentComponent implements OnInit {
     const rounds = (paired && this.tournament.acceleration_rounds)
       ? Number(this.tournament.acceleration_rounds)
       : Number(this.tournament_edit.rounds_number) || 0;
-    const accelerated = Math.ceil(rounds / 2);
-    const full = Math.ceil(accelerated / 2);
+    // A última rodada nunca é acelerada (se o número de rodadas cair depois da 1ª).
+    const current_rounds = Number(this.tournament_edit.rounds_number) || 0;
+    const planned = Math.ceil(rounds / 2);
+    const accelerated = (current_rounds > 0) ? Math.min(planned, current_rounds - 1) : planned;
+    const full = Math.min(Math.ceil(planned / 2), accelerated);
     if (accelerated < 1) return "";
     const range = (from: number, to: number) => (from === to) ? String(from) : String(from).concat(" a ").concat(String(to));
     let text = "Com ".concat(String(rounds)).concat(" rodadas: 1 ponto virtual nas rodadas ").concat(range(1, full));

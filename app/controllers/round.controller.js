@@ -587,31 +587,34 @@ async function generateFirstRoundSwiss(tournament){
 
     // Grupos de pontuação da 1ª rodada: um só ou, no suíço acelerado, o grupo
     // de cima (GA, com pontos virtuais) e o de baixo. Se o GA ficar ímpar
-    // (jogador ausente), o último dele desce para o outro grupo.
+    // (jogador ausente), o último dele desce e, pela regra holandesa (C.04.3),
+    // enfrenta o primeiro do grupo de baixo.
     let group_a = [];
     let group_b = [];
     for (let p of players) (baku.playerVirtualPoints(tournament, p, 1) > 0 ? group_a : group_b).push(p);
-    if (group_a.length % 2 === 1) group_b.unshift(group_a.pop());
-    let groups = [group_a, group_b].filter(g => g.length > 0);
+    let moved_down = (group_a.length % 2 === 1) ? group_a.pop() : null;
 
-    // Em cada grupo, a metade de cima enfrenta a de baixo (1×(n/2+1), 2×(n/2+2)...).
     // Cor (C.04.3): o de cima de cada mesa fica com a cor inicial do torneio se
-    // o seu nº de emparceiramento (posição na lista de todos os inscritos,
-    // como no bbpPairings) for ímpar.
+    // o seu nº de emparceiramento (posição entre os presentes na rodada, como
+    // no bbpPairings) for ímpar.
     let initial_white = tournament.initial_color !== "BLACK";
-    let pairing_number = new Map(retorno_players.players.map((p, i) => [p.uuid, i + 1]));
+    let pairing_number = new Map(players.map((p, i) => [p.uuid, i + 1]));
     let l = 0;
     let bye_player = null;
-    for (let group of groups) {
+    let addBoard = (top, bottom) => {
+      let top_white = (pairing_number.get(top.uuid) % 2 === 1) === initial_white;
+      pairings[l++] = top_white ? [top, bottom] : [bottom, top];
+    };
+    // Em cada grupo, a metade de cima enfrenta a de baixo (1×(n/2+1), 2×(n/2+2)...).
+    let pairHalves = (group) => {
       let half = Math.floor(group.length / 2);
-      for (let k = 0; k < half; k++) {
-        let top = group[k];
-        let bottom = group[half + k];
-        let top_white = (pairing_number.get(top.uuid) % 2 === 1) === initial_white;
-        pairings[l++] = top_white ? [top, bottom] : [bottom, top];
-      }
+      for (let k = 0; k < half; k++) addBoard(group[k], group[half + k]);
       if (group.length % 2 === 1) bye_player = group[group.length - 1];
-    }
+    };
+    pairHalves(group_a);
+    if (moved_down && group_b.length > 0) addBoard(moved_down, group_b.shift());
+    else if (moved_down) bye_player = moved_down;
+    pairHalves(group_b);
     if (bye_player) {
       pairings[l++] = [bye_player, null];
     }
